@@ -1,13 +1,13 @@
 # Saga
 
-Skill para agentes (Claude Code, Codex, Antigravity/Gemini) que aprende com os próprios erros de terminal e de código e não os repete.
+Skill para agentes (Claude Code, Codex, Antigravity/Gemini) que aprende com os próprios erros de terminal, ferramentas de edição e código.
 
 Cada erro vira um nó com **erro, escopo, alvo, motivo e correção**, em três escopos:
 
 | Escopo | Prefixo | O que guarda |
 |---|---|---|
 | Geral | `G-` | Conceitos universais e o nome deles em cada sistema/linguagem (`equivalentes`) |
-| Sistema | `S-` | Erros que só acontecem num SO, shell ou IDE (PowerShell, CMD, Bash, fish, SSH, VS Code…) |
+| Sistema | `S-` | Erros de SO, shell, IDE ou ferramenta do agente (PowerShell, Bash, SSH, Antigravity, Codex, Claude…) |
 | Linguagem | `L-` | Erros de gramática/semântica de uma linguagem (Python, JS, C#, Rust…) |
 
 Nós de sistema e linguagem se ligam aos conceitos gerais. A visão navegável está em [GRAFO.md](GRAFO.md) (gerado).
@@ -15,8 +15,10 @@ Nós de sistema e linguagem se ligam aos conceitos gerais. A visão navegável e
 ## Como economiza tokens
 
 - O agente nunca lê o banco: `saga.py buscar` devolve no máximo 3 nós curtos.
-- Hook `PostToolUseFailure` no Claude Code (Bash/PowerShell) e `PostToolUse` no Codex e Antigravity: identifica a falha e injeta só a correção conhecida, ou um lembrete para registrar o erro novo. No Codex, se a saída não incluir o código de retorno, a Saga procura linhas típicas de diagnóstico.
-- Codex e Antigravity chamam o hook após cada comando. Saídas sem diagnóstico ou com sucesso explícito são ignoradas sem consultar o grafo.
+- Hook `PostToolUseFailure` no Claude Code (Bash/PowerShell/Edit/MultiEdit/Write) e `PostToolUse` no Codex (Bash/apply_patch) e Antigravity (run_command/edit_file/write_file): identifica a falha e injeta a correção ou um lembrete. No Codex, se a saída não incluir o código de retorno, a Saga procura linhas típicas de diagnóstico.
+- Codex e Antigravity chamam o hook após comandos e edições. Saídas sem diagnóstico ou com sucesso explícito são ignoradas sem consultar o grafo. Na edição, o diagnóstico é consultado pelo nome da ferramenta, sem armazenar o conteúdo dos argumentos de edição.
+- No Antigravity, `PreInvocation` recupera erros nativos de ferramentas de edição no final do transcript, quando o `PostToolUse` não entrega o diagnóstico ao modelo. A mensagem é injetada uma vez por erro.
+- No Codex, `Stop` verifica se a última chamada de edição do turno falhou no modo de código sem diagnóstico da Saga e pede uma única continuação para apresentar a correção. Uma edição bem-sucedida posterior encerra essa verificação.
 - Hook `PreToolUse`: bloqueia antes de rodar um comando que bate com um padrão `previne` já aprendido. Como roda antes de **todo** comando (~165 ms), a Saga só o liga enquanto existir pelo menos uma regra `previne`, e o desliga sozinha quando não houver nenhuma.
 
 ## Instalar

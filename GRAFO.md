@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-12 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+17 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -14,6 +14,15 @@ Cada shell/linguagem tem regra própria para aspas dentro de aspas
 - **powershell:** `'' dentro de aspas simples; crase escapa em aspas duplas`
 - **python:** `use aspas diferentes da externa`
 - ↳ [L-fbbf](#l-fbbf) linguagem/python: SyntaxError: f-string: expecting '}' (aspas iguais dentro da f-string)
+
+### G-8b0c · Correspondência exata do texto em edição localizada
+
+Ferramentas de edição localizam uma âncora literal no estado atual do arquivo; o texto pode ter mudado ou conter diferenças de espaços, quebras de linha ou caracteres.
+- **antigravity:** `edit_file: Target literal e Replacement`
+- **claude:** `Edit: old_string literal e inequívoca`
+- **codex:** `apply_patch: contexto e linhas esperadas correspondem ao arquivo atual`
+- ↳ [S-2979](#s-2979) sistema/antigravity: target content not found in the file
+- ↳ [S-cf51](#s-cf51) sistema/codex: apply_patch verification failed: Failed to find expected lines
 
 ### G-e5ec · Definir variável de ambiente
 
@@ -51,6 +60,12 @@ O nome do executável muda por SO e ambiente
 - **windows:** `py -3`
 - ↳ [S-61c0](#s-61c0) sistema/powershell: python3 não é reconhecido / abre a Microsoft Store (exit 9009)
 
+### G-0210 · Limite de opções variádicas e argumentos posicionais na CLI
+
+Opções que aceitam múltiplos valores podem consumir o argumento posicional seguinte.
+- **claude:** `claude -p "prompt" --allowedTools Edit ou claude -p --allowedTools Edit -- "prompt"`
+- ↳ [S-adc5](#s-adc5) sistema/claude: was read as a value of --allowedTools, not as a prompt
+
 ### G-182c · Sistema de módulos (import/export)
 
 O carregador precisa saber o formato do módulo
@@ -60,6 +75,39 @@ O carregador precisa saber o formato do módulo
 - ↳ [L-3890](#l-3890) linguagem/javascript: SyntaxError: Cannot use import statement outside a module
 
 ## Sistema
+
+### antigravity
+
+#### S-2979
+
+**Erro:** target content not found in the file (1x)  
+**Motivo:** O Target de edit_file não coincide literalmente com uma ocorrência do arquivo atual.  
+**Correção:** Leia novamente o trecho com read_file; copie um Target exato com quebras de linha, espaços e contexto suficiente, redefina a Replacement e execute edit_file; confira o trecho final.  
+**Errado:** `Target: trecho lembrado ou desatualizado`  
+**Certo:** `Target: trecho literal lido do arquivo atual`  
+**Conceito:** [G-8b0c](#g-8b0c)
+
+### claude
+
+#### S-adc5
+
+**Erro:** was read as a value of --allowedTools, not as a prompt (1x)  
+**Motivo:** A opção --allowedTools consome uma lista de valores quando o prompt vem depois dela.  
+**Correção:** Informe o prompt antes de --allowedTools, ou use -- para encerrar as opções antes do prompt.  
+**Errado:** `claude -p --allowedTools Edit "prompt"`  
+**Certo:** `claude -p "prompt" --allowedTools Edit`  
+**Conceito:** [G-0210](#g-0210)
+
+### codex
+
+#### S-cf51
+
+**Erro:** apply_patch verification failed: Failed to find expected lines (1x)  
+**Motivo:** As linhas de contexto ou remoção do patch não correspondem ao texto atual do arquivo.  
+**Correção:** Leia novamente o trecho atual, ajuste o contexto e as linhas removidas do patch para uma ocorrência inequívoca e confirme o resultado.  
+**Errado:** `Patch com linhas antigas que já mudaram`  
+**Certo:** `Patch elaborado com o texto e contexto atuais`  
+**Conceito:** [G-8b0c](#g-8b0c)
 
 ### fish
 

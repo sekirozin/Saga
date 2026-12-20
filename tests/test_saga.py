@@ -195,6 +195,86 @@ class TestBuscaEHooks(Base):
         ev["toolCall"]["args"]["CommandLine"] += " # saga:ok"
         self.assertEqual(json.loads(self.saga("hook", "previne", "--agente", "antigravity", entrada=json.dumps(ev))), {})
 
+    def test_edicao_conhecida_nos_tres_agentes(self):
+        self.saga("registrar", "--local", "--escopo", "geral", "--erro", "Correspondência exata de texto",
+                  "--correcao", "releia o arquivo e copie a âncora atual",
+                  "--sinal", "target content not found|failed to find expected lines|string to replace not found")
+        gid = next(iter(self.nos()))
+        agy = {"toolCall": {"name": "edit_file", "args": {"Target": "texto antigo", "Replacement": "novo"}},
+               "result": "Target content not found in the file"}
+        codex = {"tool_name": "apply_patch", "tool_response": "apply_patch verification failed: Failed to find expected lines"}
+        claude = {"tool_name": "Edit", "error": "String to replace not found in file"}
+        for agente, ev in (("antigravity", agy), ("codex", codex), ("claude", claude)):
+            out = self.saga("hook", "falha", "--agente", agente, entrada=json.dumps(ev))
+            self.assertIn(gid, out)
+            self.assertIn("releia o arquivo", out)
+        self.assertEqual(self.saga("hook", "falha", "--agente", "antigravity",
+                                   entrada=json.dumps({**agy, "result": "Edited file successfully"})).strip(), "{}")
+        self.assertEqual(self.saga("hook", "falha", "--agente", "codex",
+                                   entrada=json.dumps({**codex, "tool_response": "Success. Updated file"})), "")
+
+    def test_edicao_nova_guarda_diagnostico_e_ferramenta(self):
+        ev = {"toolCall": {"name": "edit_file", "args": {"Target": "CONTEUDO_PRIVADO"}},
+              "error": "Target content not found in the file"}
+        self.assertIn("erro novo", self.saga("hook", "falha", "--agente", "antigravity", entrada=json.dumps(ev)))
+        ultimo = json.loads((self.home / "estado/ultimo.json").read_text())
+        self.assertEqual(ultimo["comando"], "edit_file")
+        self.assertEqual(ultimo["alvos"], ["antigravity", "edit_file"])
+        self.assertNotIn("CONTEUDO_PRIVADO", json.dumps(ultimo))
+
+    def test_codex_ignora_codigo_impresso_com_diagnosticos(self):
+        ev = {"tool_name": "Bash", "tool_input": {"command": "sed -n '1,20p' arquivo.py"},
+              "tool_response": "    regex = r\"foo: command not found\"\n    self.assertEqual(error, \"foo: unknown option\")"}
+        self.assertEqual(self.saga("hook", "falha", "--agente", "codex", entrada=json.dumps(ev)), "")
+
+    def test_antigravity_recupera_erro_nativo_uma_vez(self):
+        self.saga("registrar", "--local", "--escopo", "sistema", "--alvo", "antigravity",
+                  "--erro", "target content not found", "--correcao", "releia Target", "--sinal", "target content not found")
+        transcript = self.home / "transcript.jsonl"
+        registros = [
+            {"step_index": 1, "type": "PLANNER_RESPONSE", "tool_calls": [
+                {"name": "edit_file", "args": {"Target": "CONTEUDO_PRIVADO"}}]},
+            {"step_index": 2, "type": "GENERIC", "status": "ERROR", "error": "target content not found in the file"},
+        ]
+        transcript.write_text("\n".join(json.dumps(x) for x in registros))
+        ev = json.dumps({"transcriptPath": str(transcript)})
+        out = json.loads(self.saga("hook", "invocacao", "--agente", "antigravity", entrada=ev))
+        msg = out["injectSteps"][0]["systemMessage"]["systemMessage"]
+        self.assertIn("releia Target", msg)
+        self.assertNotIn("CONTEUDO_PRIVADO", msg)
+        self.assertEqual(json.loads(self.saga("hook", "invocacao", "--agente", "antigravity", entrada=ev)), {})
+        with transcript.open("a") as f:
+            f.write("\n" + json.dumps({"step_index": 3, "type": "PLANNER_RESPONSE"}))
+        self.assertEqual(json.loads(self.saga("hook", "invocacao", "--agente", "antigravity", entrada=ev)), {})
+
+    def test_codex_recupera_falha_do_patch_no_modo_codigo(self):
+        self.saga("registrar", "--local", "--escopo", "geral", "--erro", "Correspondência exata",
+                  "--correcao", "releia o arquivo", "--sinal", "failed to find expected lines")
+        gid = next(iter(self.nos()))
+        transcript = self.home / "rollout.jsonl"
+        registros = [
+            {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turno"}},
+            {"type": "response_item", "payload": {"type": "custom_tool_call", "name": "exec", "call_id": "c1",
+                                                       "input": "await tools.apply_patch('CONTEUDO_PRIVADO')"}},
+            {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "c1",
+                 "output": [{"type": "input_text", "text": "Script error:\napply_patch verification failed: Failed to find expected lines"}]}},
+        ]
+        transcript.write_text("\n".join(json.dumps(x) for x in registros))
+        ev = {"transcript_path": str(transcript), "turn_id": "turno", "stop_hook_active": False}
+        out = json.loads(self.saga("hook", "finalizacao", "--agente", "codex", entrada=json.dumps(ev)))
+        self.assertEqual(out["decision"], "block")
+        self.assertIn(gid, out["reason"])
+        self.assertNotIn("CONTEUDO_PRIVADO", out["reason"])
+        ev["stop_hook_active"] = True
+        self.assertEqual(json.loads(self.saga("hook", "finalizacao", "--agente", "codex", entrada=json.dumps(ev))), {})
+        ev["stop_hook_active"] = False
+        registros.extend([
+            {"type": "response_item", "payload": {"type": "custom_tool_call", "name": "apply_patch", "call_id": "c2"}},
+            {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "c2", "output": "Success. Updated file"}},
+        ])
+        transcript.write_text("\n".join(json.dumps(x) for x in registros))
+        self.assertEqual(json.loads(self.saga("hook", "finalizacao", "--agente", "codex", entrada=json.dumps(ev))), {})
+
 
 class TestHooksSettings(Base):
     def settings(self):
@@ -243,8 +323,8 @@ class TestHooksSettings(Base):
         agy.write_text(json.dumps(outros_agy))
         self.saga("instalar")
         self.saga("instalar")
-        for arquivo, grupo, matcher, agente in ((codex, "hooks", "^Bash$", "codex"),
-                                               (agy, "saga", "run_command", "antigravity")):
+        for arquivo, grupo, matcher, agente in ((codex, "hooks", "^(Bash|apply_patch|Edit|Write)$", "codex"),
+                                               (agy, "saga", "run_command|edit_file|write_file", "antigravity")):
             h = json.loads(arquivo.read_text())[grupo]
             self.assertNotIn("PreToolUse", h)
             self.assertEqual(len(h["PostToolUse"]), 1)
@@ -257,8 +337,24 @@ class TestHooksSettings(Base):
         self.saga("editar", "--local", nid, "arquivado", "sim")
         for arquivo, grupo in ((codex, "hooks"), (agy, "saga")):
             self.assertNotIn("PreToolUse", json.loads(arquivo.read_text())[grupo])
-        self.assertEqual(json.loads(codex.read_text())["hooks"]["Stop"], outros_codex["hooks"]["Stop"])
+        stop = json.loads(codex.read_text())["hooks"]["Stop"]
+        self.assertEqual(stop[0], outros_codex["hooks"]["Stop"][0])
+        self.assertIn("hook finalizacao", stop[1]["hooks"][0]["command"])
         self.assertEqual(json.loads(agy.read_text())["outro"], outros_agy["outro"])
+
+    def test_atualiza_matcher_antigo_e_preserva_hook_compartilhado(self):
+        p = self.home / "casa/.gemini/config/hooks.json"
+        saga = {"type": "command", "command": 'python3 "saga.py" hook falha --agente antigravity'}
+        outro = {"type": "command", "command": "outro"}
+        p.write_text(json.dumps({"saga": {"PostToolUse": [{"matcher": "run_command", "hooks": [saga, outro]}]}}))
+        self.saga("registrar", "--local", "--escopo", "geral", "--erro", "teste")
+        h = json.loads(p.read_text())["saga"]["PostToolUse"]
+        self.assertEqual(h[0], {"matcher": "run_command", "hooks": [outro]})
+        self.assertEqual(h[1]["matcher"], "run_command|edit_file|write_file")
+        self.assertIn("hook invocacao", json.loads(p.read_text())["saga"]["PreInvocation"][0]["command"])
+        antes = p.read_bytes()
+        self.saga("instalar")
+        self.assertEqual(p.read_bytes(), antes)
 
 
 class TestDadosReais(unittest.TestCase):

@@ -21,18 +21,29 @@ SINAIS_APRENDER = re.compile(
     r"unknown (option|command|argument)|unrecognized|invalid (option|argument|syntax)|opção inválida|"
     r"traceback|error\[e\d+|error cs\d+|error ts\d+|\berror:|typeerror|nameerror|attributeerror|"
     r"importerror|modulenotfound|referenceerror|cannot find|not found|undefined|no such|"
-    r"is not a valid|not supported|expected|usage:|uso:|panic|exception", re.I)
+    r"is not a valid|not supported|expected|usage:|uso:|panic|exception|"
+    r"verification failed|invalid patch|multiple matches|not unique|already exists|was read as a value of", re.I)
 
 # O Codex pode enviar apenas stdout/stderr, sem o status do processo.
 # Exige uma linha de diagnóstico para evitar consultas em saídas comuns.
 DIAGNOSTICO = re.compile(
     r"^(?:Traceback \(most recent call last\):|\s*(?:[\w.]*Error|\w*Exception):|"
     r"\s*(?:fatal |syntax )?error(?:\s+[A-Z]*\d+|\[E\d+\])?:|"
-    r"[^\n]+:\s*(?:command not found|not found|no such file|unknown (?:option|command|argument)|"
+    r"[^\n\"'\x60=(){}]+:\s*(?:command not found|not found|no such file|unknown (?:option|command|argument)|"
     r"unrecognized (?:option|argument)|invalid (?:option|argument|syntax)|syntax error|unexpected token)\b|"
-    r"\s*The token .+ is not a valid statement separator|\s*ParserError:|\s*panic:)", re.I | re.M)
+    r"\s*The token .+ is not a valid statement separator|\s*ParserError:|\s*panic:|"
+    r"[\"“].+ was read as a value of --[\w-]+)", re.I | re.M)
 STATUS_COMANDO = re.compile(
     r"^(?:Process exited with code|Command exited with code|Exit code)\s+(-?\d+)\b", re.I)
+DIAGNOSTICO_EDICAO = re.compile(
+    r"^\s*(?:error\b|failed\b|apply_patch verification failed\b|invalid patch\b|"
+    r"target content not found\b|string to replace not found\b|old_string .+not found\b|"
+    r"multiple matches\b|.+(?:not unique|already exists)\s*$)", re.I | re.M)
+
+FERRAMENTAS_EDICAO = {
+    "edit_file": "antigravity", "write_file": "antigravity",
+    "apply_patch": "codex", "edit": "claude", "multiedit": "claude", "write": "claude",
+}
 
 # Programa -> alvo (para detectar o contexto do comando).
 PROGRAMAS = {
@@ -44,6 +55,7 @@ PROGRAMAS = {
     "pwsh": "powershell", "powershell": "powershell", "powershell.exe": "powershell", "cmd": "cmd", "cmd.exe": "cmd",
     "ssh": "ssh", "scp": "ssh", "rsync": "ssh", "git": "git", "docker": "docker", "fish": "fish",
     "sed": "bash", "awk": "bash", "find": "bash", "grep": "bash", "xargs": "bash",
+    "claude": "claude", "codex": "codex", "agy": "antigravity",
 }
 
 
@@ -94,7 +106,11 @@ def novo_id(escopo, alvo, erro, nos):
 
 # ---------------------------------------------------------------- busca
 def detectar_alvos(comando, ferramenta="Bash"):
-    alvos = {"powershell"} if ferramenta.lower().startswith("powershell") else {"bash", "zsh", "sh"}
+    ferramenta = ferramenta.lower()
+    nome = ferramenta if ferramenta in FERRAMENTAS_EDICAO else (comando or "").strip().lower()
+    if nome in FERRAMENTAS_EDICAO:
+        return {nome, FERRAMENTAS_EDICAO[nome]}
+    alvos = {"powershell"} if ferramenta.startswith("powershell") else {"bash", "zsh", "sh"}
     for palavra in re.findall(r"(?:^|[\s;|&(])([\w.+\-]+)", comando or ""):
         p = palavra.lower()
         if p in PROGRAMAS:
@@ -418,6 +434,15 @@ def hook_falha(dados):
     erro = str(dados.get("error") or "")
     comando = str((dados.get("tool_input") or {}).get("command") or "")
     ferramenta = dados.get("tool_name") or "Bash"
+    edicao = ferramenta.lower() in FERRAMENTAS_EDICAO
+    if edicao:
+        # Target/Replacement e conteúdo de arquivos podem ser extensos ou privados.
+        # Aprendemos o diagnóstico e o nome da ferramenta, sem copiar os argumentos.
+        comando = ferramenta
+        linhas = [linha.strip() for linha in erro.splitlines() if linha.strip()]
+        erro = next((linha for linha in linhas if DIAGNOSTICO_EDICAO.match(linha)
+                     and SINAIS_APRENDER.search(linha) and linha.lower() != "error:"),
+                    linhas[0] if linhas else "")[:400]
     alvos = detectar_alvos(comando, ferramenta)
     nos = carregar()
     hits = buscar(erro + "\n" + comando, alvos, 2, nos=nos)
@@ -428,7 +453,7 @@ def hook_falha(dados):
     ESTADO.mkdir(parents=True, exist_ok=True)
     (ESTADO / "ultimo.json").write_text(json.dumps(
         {"erro": erro[-800:], "comando": comando[:400], "alvos": sorted(alvos)}, ensure_ascii=False), encoding="utf-8")
-    return ("Saga — erro novo. Se for de gramática/semântica/comando (não de lógica do projeto), depois de corrigir "
+    return ("Saga — erro novo. Se for de ferramenta, gramática, semântica ou comando (não de lógica do projeto), depois de corrigir "
             "registre: `python3 ~/IA/Saga/saga.py registrar --ultimo --escopo sistema|linguagem --alvo <x> "
             "--motivo '...' --correcao '...' --certo '...' [--sinal 'regex'] [--liga G-id]`.")
 
@@ -451,13 +476,16 @@ def hook_previne(dados):
     return None
 
 
-def erro_saida(saida):
+def erro_saida(saida, ferramenta="Bash"):
     """Retorna o diagnóstico de uma execução com falha, se identificável."""
     if isinstance(saida, dict):
         status = saida.get("exit_code")
-        texto = str(saida.get("output") or saida.get("stderr") or "")
+        erro = saida.get("error")
+        texto = str(saida.get("output") or saida.get("stderr") or (erro if isinstance(erro, str) else "") or "")
         if status is not None:
             return texto if status != 0 else ""
+        if isinstance(erro, str) and erro:
+            return erro
         saida = texto
     if not isinstance(saida, str):
         return ""
@@ -466,15 +494,137 @@ def erro_saida(saida):
         status = STATUS_COMANDO.match(linha)
         if status:
             return saida if int(status[1]) != 0 else ""
-    return saida if DIAGNOSTICO.search(saida) else ""
+    padrao = DIAGNOSTICO_EDICAO if ferramenta.lower() in FERRAMENTAS_EDICAO else DIAGNOSTICO
+    return saida if padrao.search(saida) else ""
 
 
 def adaptar_antigravity(dados):
     chamada = dados.get("toolCall") or {}
+    ferramenta = chamada.get("name") or "run_command"
+    if ferramenta.lower() not in FERRAMENTAS_EDICAO:
+        ferramenta = "PowerShell" if os.name == "nt" else "Bash"
     comando = (chamada.get("args") or {}).get("CommandLine") or ""
-    return {"tool_name": "PowerShell" if os.name == "nt" else "Bash",
+    return {"tool_name": ferramenta,
             "tool_input": {"command": comando},
-            "error": dados.get("error") or erro_saida(dados.get("result"))}
+            "error": dados.get("error") or erro_saida(dados.get("result"), ferramenta)}
+
+
+def ler_final_transcript(caminho):
+    if not caminho:
+        return []
+    p = Path(caminho).expanduser()
+    if not p.is_file():
+        return []
+    with p.open("rb") as f:
+        tamanho = f.seek(0, 2)
+        inicio = max(0, tamanho - 256 * 1024)
+        f.seek(inicio)
+        if inicio:
+            f.readline()
+        linhas = f.read().splitlines()
+    registros = []
+    for linha in linhas:
+        try:
+            registro = json.loads(linha)
+            if isinstance(registro, dict):
+                registros.append(registro)
+        except (ValueError, UnicodeError):
+            continue
+    return registros
+
+
+def erros_edicao_antigravity(dados):
+    """Erros nativos de edição podem aparecer apenas no transcript."""
+    registros = ler_final_transcript(dados.get("transcriptPath"))
+    # Só a última resposta do modelo e os passos de ferramenta posteriores
+    # pertencem à chamada que está prestes a receber a correção.
+    for i in range(len(registros) - 1, -1, -1):
+        if registros[i].get("type") == "PLANNER_RESPONSE":
+            resposta = registros[i]
+            break
+    else:
+        return []
+    chamadas = resposta.get("tool_calls") or []
+    if not chamadas:
+        return []
+    erros = []
+    for passo in registros[i + 1:]:
+        if passo.get("status") != "ERROR" or not passo.get("error"):
+            continue
+        indice = passo.get("step_index", -1) - resposta.get("step_index", -1) - 1
+        if not 0 <= indice < len(chamadas):
+            continue
+        nome = chamadas[indice].get("name") or ""
+        if nome.lower() in FERRAMENTAS_EDICAO:
+            erros.append((passo["step_index"], {"tool_name": nome, "error": passo["error"]}))
+    return erros
+
+
+def recuperar_edicao_antigravity(dados):
+    erros = erros_edicao_antigravity(dados)
+    if not erros:
+        return {}
+    chave = hashlib.sha256(str(dados["transcriptPath"]).encode()).hexdigest()
+    estado = ESTADO / "antigravity-edicao" / chave
+    anterior = int(estado.read_text()) if estado.exists() else -1
+    msgs = []
+    for indice, falha in erros:
+        if indice > anterior:
+            txt = hook_falha(falha)
+            if txt:
+                msgs.append(txt)
+    ultimo = max(indice for indice, _ in erros)
+    if ultimo > anterior:
+        estado.parent.mkdir(parents=True, exist_ok=True)
+        estado.write_text(str(ultimo))
+    if not msgs:
+        return {}
+    return {"injectSteps": [{"systemMessage": {"systemMessage": msg}} for msg in dict.fromkeys(msgs)]}
+
+
+def recuperar_edicao_codex(dados):
+    """O modo de código pode falhar antes de disparar PostToolUse."""
+    if dados.get("stop_hook_active"):
+        return {}
+    registros = ler_final_transcript(dados.get("transcript_path"))
+    chamadas = {}
+    falha = ""
+    turno = False
+    for registro in registros:
+        p = registro.get("payload") or {}
+        tipo = p.get("type")
+        if registro.get("type") == "event_msg" and tipo == "task_started":
+            turno = p.get("turn_id") == dados.get("turn_id")
+            chamadas.clear()
+            falha = ""
+        if not turno or registro.get("type") != "response_item":
+            continue
+        if tipo in ("function_call", "custom_tool_call"):
+            nome = p.get("name")
+            if p.get("call_id") and (nome == "apply_patch" or (
+                    nome == "exec" and "tools.apply_patch(" in str(p.get("input") or ""))):
+                chamadas[p["call_id"]] = nome
+        elif tipo in ("function_call_output", "custom_tool_call_output") and p.get("call_id") in chamadas:
+            saida = p.get("output")
+            if isinstance(saida, list):
+                saida = "\n".join(x.get("text", "") for x in saida if isinstance(x, dict))
+            # Um script que contém apply_patch também pode falhar em outra
+            # instrução. Nesse caso só atribuímos erros explícitos ao patch.
+            if chamadas[p["call_id"]] == "exec" and not re.search(
+                    r"^\s*(?:apply_patch verification failed|invalid patch|failed to find expected lines)\b",
+                    str(saida), re.I | re.M):
+                falha = ""
+            else:
+                falha = erro_saida(saida, "apply_patch")
+        elif tipo == "message" and falha and "Saga — erro" in str(p.get("content") or ""):
+            falha = ""
+    if not falha:
+        return {}
+    # Uma falha já seguida por uma edição bem-sucedida não exige outro turno.
+    txt = hook_falha({"tool_name": "apply_patch", "error": falha})
+    if not txt:
+        return {}
+    return {"decision": "block", "reason": txt + "\nConsulte a Saga e considere a correção conforme o pedido atual."}
 
 
 def cmd_hook(evento, agente):
@@ -487,12 +637,18 @@ def cmd_hook(evento, agente):
             print("{}")
         return
     try:
+        if evento == "invocacao" and agente == "antigravity":
+            print(json.dumps(recuperar_edicao_antigravity(dados), ensure_ascii=False))
+            return
+        if evento == "finalizacao" and agente == "codex":
+            print(json.dumps(recuperar_edicao_codex(dados), ensure_ascii=False))
+            return
         original = dados
         if agente == "antigravity":
             dados = adaptar_antigravity(dados)
         elif agente == "codex" and evento == "falha":
-            dados["error"] = erro_saida(dados.get("tool_response"))
-        if agente == "codex" and os.name == "nt":
+            dados["error"] = erro_saida(dados.get("tool_response"), dados.get("tool_name") or "Bash")
+        if agente == "codex" and os.name == "nt" and dados.get("tool_name") == "Bash":
             dados["tool_name"] = "PowerShell"
         if evento == "falha":
             txt = hook_falha(dados) if dados.get("error") else None
@@ -556,21 +712,52 @@ def configurar_hooks(cfg, agente, instalar, quer_previne):
         return
     py = "py -3" if os.name == "nt" else "python3"
     script = str(RAIZ / "saga.py").replace("\\", "/")
-    matcher = {"claude": "Bash|PowerShell", "codex": "^Bash$", "antigravity": "run_command"}[agente]
+    matcher_shell = {"claude": "Bash|PowerShell", "codex": "^Bash$", "antigravity": "run_command"}[agente]
+    matcher_falha = {
+        "claude": "Bash|PowerShell|Edit|MultiEdit|Write",
+        "codex": "^(Bash|apply_patch|Edit|Write)$",
+        "antigravity": "run_command|edit_file|write_file",
+    }[agente]
     opcao = "" if agente == "claude" else f" --agente {agente}"
     mudou = []
-    for evento, arg, quer in ((evento_falha, "falha", True), ("PreToolUse", "previne", quer_previne)):
-        tem = tem_hook_saga(hooks, evento)
-        if quer and not tem:
-            hooks.setdefault(evento, []).append({"matcher": matcher, "hooks": [
-                {"type": "command", "command": f'{py} "{script}" hook {arg}{opcao}', "timeout": 10}]})
-            mudou.append(f"+{evento}")
-        elif tem and not quer:
-            hooks[evento] = [e for e in hooks[evento]
-                             if not any("saga.py" in h.get("command", "") for h in e.get("hooks", []))]
-            if not hooks[evento]:
-                del hooks[evento]
-            mudou.append(f"-{evento}")
+    eventos = [(evento_falha, "falha", True, matcher_falha),
+               ("PreToolUse", "previne", quer_previne, matcher_shell)]
+    if agente == "codex":
+        eventos.append(("Stop", "finalizacao", True, None))
+    for evento, arg, quer, matcher in eventos:
+        anteriores = hooks.get(evento, [])
+        esperado = {"hooks": [
+            {"type": "command", "command": f'{py} "{script}" hook {arg}{opcao}', "timeout": 10}]}
+        if matcher is not None:
+            esperado["matcher"] = matcher
+        novos = []
+        inserido = False
+        for entrada in anteriores:
+            handlers = entrada.get("hooks", [])
+            outros = [h for h in handlers if "saga.py" not in h.get("command", "")]
+            if outros == handlers:
+                novos.append(entrada)
+                continue
+            if outros:
+                novos.append({**entrada, "hooks": outros})
+            if quer and not inserido:
+                novos.append(esperado)
+                inserido = True
+        if quer and not inserido:
+            novos.append(esperado)
+        if novos != anteriores:
+            if novos:
+                hooks[evento] = novos
+            else:
+                hooks.pop(evento, None)
+            mudou.append(evento)
+    if agente == "antigravity":
+        anteriores = hooks.get("PreInvocation", [])
+        novos = [h for h in anteriores if "saga.py" not in h.get("command", "")]
+        novos.append({"type": "command", "command": f'{py} "{script}" hook invocacao{opcao}', "timeout": 10})
+        if novos != anteriores:
+            hooks["PreInvocation"] = novos
+            mudou.append("PreInvocation")
     if mudou:
         cfg.parent.mkdir(parents=True, exist_ok=True)
         cfg.write_text(json.dumps(s, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -600,7 +787,7 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     # Os clientes chamam este formato fixo em cada comando. Evita montar
     # todos os subparsers da CLI no caminho frequente do hook.
-    if len(argv) >= 2 and argv[0] == "hook" and argv[1] in ("falha", "previne"):
+    if len(argv) >= 2 and argv[0] == "hook" and argv[1] in ("falha", "previne", "invocacao", "finalizacao"):
         if len(argv) == 2:
             return cmd_hook(argv[1], "claude")
         if len(argv) == 4 and argv[2] == "--agente" and argv[3] in ("claude", "codex", "antigravity"):
@@ -665,7 +852,7 @@ def main(argv=None):
     s.set_defaults(f=cmd_sincronizar)
     sp.add_parser("instalar", help="instala a skill e os hooks do Claude Code, Codex e Antigravity").set_defaults(f=cmd_instalar)
     h = sp.add_parser("hook", help="uso interno dos hooks")
-    h.add_argument("evento", choices=["falha", "previne"])
+    h.add_argument("evento", choices=["falha", "previne", "invocacao", "finalizacao"])
     h.add_argument("--agente", choices=["claude", "codex", "antigravity"], default="claude")
     h.set_defaults(f=lambda a: cmd_hook(a.evento, a.agente))
 
