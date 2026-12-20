@@ -5,7 +5,7 @@ Escopos: geral (G-), sistema (S-), linguagem (L-). Cada nó guarda erro, escopo,
 alvo, motivo e correção; nós de sistema/linguagem ligam-se a conceitos gerais.
 Dados em dados/<escopo>.jsonl (uma linha por nó, merge=union no git).
 """
-import argparse, hashlib, json, os, re, subprocess, sys, unicodedata
+import hashlib, json, os, re, subprocess, sys, unicodedata
 from datetime import date
 from pathlib import Path
 
@@ -22,6 +22,17 @@ SINAIS_APRENDER = re.compile(
     r"traceback|error\[e\d+|error cs\d+|error ts\d+|\berror:|typeerror|nameerror|attributeerror|"
     r"importerror|modulenotfound|referenceerror|cannot find|not found|undefined|no such|"
     r"is not a valid|not supported|expected|usage:|uso:|panic|exception", re.I)
+
+# O Codex pode enviar apenas stdout/stderr, sem o status do processo.
+# Exige uma linha de diagnóstico para evitar consultas em saídas comuns.
+DIAGNOSTICO = re.compile(
+    r"^(?:Traceback \(most recent call last\):|\s*(?:[\w.]*Error|\w*Exception):|"
+    r"\s*(?:fatal |syntax )?error(?:\s+[A-Z]*\d+|\[E\d+\])?:|"
+    r"[^\n]+:\s*(?:command not found|not found|no such file|unknown (?:option|command|argument)|"
+    r"unrecognized (?:option|argument)|invalid (?:option|argument|syntax)|syntax error|unexpected token)\b|"
+    r"\s*The token .+ is not a valid statement separator|\s*ParserError:|\s*panic:)", re.I | re.M)
+STATUS_COMANDO = re.compile(
+    r"^(?:Process exited with code|Command exited with code|Exit code)\s+(-?\d+)\b", re.I)
 
 # Programa -> alvo (para detectar o contexto do comando).
 PROGRAMAS = {
@@ -440,24 +451,73 @@ def hook_previne(dados):
     return None
 
 
-def cmd_hook(a):
+def erro_saida(saida):
+    """Retorna o diagnóstico de uma execução com falha, se identificável."""
+    if isinstance(saida, dict):
+        status = saida.get("exit_code")
+        texto = str(saida.get("output") or saida.get("stderr") or "")
+        if status is not None:
+            return texto if status != 0 else ""
+        saida = texto
+    if not isinstance(saida, str):
+        return ""
+    # No Antigravity e em alguns formatos do Codex, o status vem antes da saída.
+    for linha in saida.splitlines()[:5]:
+        status = STATUS_COMANDO.match(linha)
+        if status:
+            return saida if int(status[1]) != 0 else ""
+    return saida if DIAGNOSTICO.search(saida) else ""
+
+
+def adaptar_antigravity(dados):
+    chamada = dados.get("toolCall") or {}
+    comando = (chamada.get("args") or {}).get("CommandLine") or ""
+    return {"tool_name": "PowerShell" if os.name == "nt" else "Bash",
+            "tool_input": {"command": comando},
+            "error": dados.get("error") or erro_saida(dados.get("result"))}
+
+
+def cmd_hook(evento, agente):
     try:
         dados = json.loads(sys.stdin.read() or "{}")
     except json.JSONDecodeError:
         return
     if os.environ.get("SAGA_OFF"):
+        if agente == "antigravity":
+            print("{}")
         return
     try:
-        if a.evento == "falha":
-            txt = hook_falha(dados)
-            if txt:
-                print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUseFailure",
-                                                         "additionalContext": txt}}, ensure_ascii=False))
-        elif a.evento == "previne":
+        original = dados
+        if agente == "antigravity":
+            dados = adaptar_antigravity(dados)
+        elif agente == "codex" and evento == "falha":
+            dados["error"] = erro_saida(dados.get("tool_response"))
+        if agente == "codex" and os.name == "nt":
+            dados["tool_name"] = "PowerShell"
+        if evento == "falha":
+            txt = hook_falha(dados) if dados.get("error") else None
+            if not txt:
+                if agente == "antigravity":
+                    print("{}")
+                return
+            if agente == "antigravity":
+                saida = original.get("result") or original.get("error") or ""
+                resposta = {"overwriteResult": f"{saida}\n\n{txt}"}
+            else:
+                evento = "PostToolUse" if agente == "codex" else "PostToolUseFailure"
+                resposta = {"hookSpecificOutput": {"hookEventName": evento, "additionalContext": txt}}
+        else:
             txt = hook_previne(dados)
-            if txt:
-                print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                                         "permissionDecisionReason": txt}}, ensure_ascii=False))
+            if not txt:
+                if agente == "antigravity":
+                    print("{}")
+                return
+            if agente == "antigravity":
+                resposta = {"decision": "deny", "reason": txt}
+            else:
+                resposta = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                                    "permissionDecisionReason": txt}}
+        print(json.dumps(resposta, ensure_ascii=False))
     except Exception as e:  # hook nunca pode quebrar a sessão
         print(f"saga hook: {e}", file=sys.stderr)
 
@@ -487,23 +547,23 @@ def tem_hook_saga(hooks, evento):
     return any("saga.py" in h.get("command", "") for e in hooks.get(evento, []) for h in e.get("hooks", []))
 
 
-def instalar_hooks(instalar=True):
-    """PostToolUseFailure sempre; PreToolUse só enquanto houver regra `previne` (ele roda antes de todo comando).
-    Com instalar=False só ajusta o PreToolUse, e só se a Saga já estiver instalada nesta máquina."""
-    cfg = arquivo_settings()
+def configurar_hooks(cfg, agente, instalar, quer_previne):
     s = json.loads(cfg.read_text(encoding="utf-8")) if cfg.exists() else {}
-    hooks = s.setdefault("hooks", {})
-    if not instalar and not tem_hook_saga(hooks, "PostToolUseFailure"):
+    grupo = "saga" if agente == "antigravity" else "hooks"
+    hooks = s.setdefault(grupo, {})
+    evento_falha = "PostToolUseFailure" if agente == "claude" else "PostToolUse"
+    if not instalar and not tem_hook_saga(hooks, evento_falha):
         return
     py = "py -3" if os.name == "nt" else "python3"
     script = str(RAIZ / "saga.py").replace("\\", "/")
-    quer_previne = any(n.get("previne") and not n.get("arquivado") for n in carregar().values())
+    matcher = {"claude": "Bash|PowerShell", "codex": "^Bash$", "antigravity": "run_command"}[agente]
+    opcao = "" if agente == "claude" else f" --agente {agente}"
     mudou = []
-    for evento, arg, quer in (("PostToolUseFailure", "falha", True), ("PreToolUse", "previne", quer_previne)):
+    for evento, arg, quer in ((evento_falha, "falha", True), ("PreToolUse", "previne", quer_previne)):
         tem = tem_hook_saga(hooks, evento)
         if quer and not tem:
-            hooks.setdefault(evento, []).append({"matcher": "Bash|PowerShell", "hooks": [
-                {"type": "command", "command": f'{py} "{script}" hook {arg}', "timeout": 10}]})
+            hooks.setdefault(evento, []).append({"matcher": matcher, "hooks": [
+                {"type": "command", "command": f'{py} "{script}" hook {arg}{opcao}', "timeout": 10}]})
             mudou.append(f"+{evento}")
         elif tem and not quer:
             hooks[evento] = [e for e in hooks[evento]
@@ -517,6 +577,18 @@ def instalar_hooks(instalar=True):
         print(f"saga: hooks {' '.join(mudou)} em {cfg}")
 
 
+def instalar_hooks(instalar=True):
+    """Só mantém o PreToolUse se houver regra preventiva e respeita instalações existentes."""
+    casa = Path(os.environ.get("SAGA_SKILLS_HOME") or Path.home())
+    codex = casa / ".codex"
+    antigravity = casa / ".gemini" / "config"
+    quer_previne = any(n.get("previne") and not n.get("arquivado") for n in carregar().values())
+    configurar_hooks(arquivo_settings(), "claude", instalar, quer_previne)
+    for pasta, agente in ((codex, "codex"), (antigravity, "antigravity")):
+        if pasta.exists():
+            configurar_hooks(pasta / "hooks.json", agente, instalar, quer_previne)
+
+
 def cmd_instalar(_a):
     instalar_skill()
     instalar_hooks()
@@ -525,6 +597,16 @@ def cmd_instalar(_a):
 
 # ---------------------------------------------------------------- CLI
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    # Os clientes chamam este formato fixo em cada comando. Evita montar
+    # todos os subparsers da CLI no caminho frequente do hook.
+    if len(argv) >= 2 and argv[0] == "hook" and argv[1] in ("falha", "previne"):
+        if len(argv) == 2:
+            return cmd_hook(argv[1], "claude")
+        if len(argv) == 4 and argv[2] == "--agente" and argv[3] in ("claude", "codex", "antigravity"):
+            return cmd_hook(argv[1], argv[3])
+    import argparse
+
     p = argparse.ArgumentParser(prog="saga.py", description=__doc__.splitlines()[0])
     sp = p.add_subparsers(dest="cmd", required=True)
 
@@ -581,10 +663,11 @@ def main(argv=None):
     s = sp.add_parser("sincronizar", help="commit + pull --rebase + push e atualiza a skill instalada")
     s.add_argument("mensagem", nargs="?")
     s.set_defaults(f=cmd_sincronizar)
-    sp.add_parser("instalar", help="instala a skill e os hooks do Claude Code").set_defaults(f=cmd_instalar)
+    sp.add_parser("instalar", help="instala a skill e os hooks do Claude Code, Codex e Antigravity").set_defaults(f=cmd_instalar)
     h = sp.add_parser("hook", help="uso interno dos hooks")
     h.add_argument("evento", choices=["falha", "previne"])
-    h.set_defaults(f=cmd_hook)
+    h.add_argument("--agente", choices=["claude", "codex", "antigravity"], default="claude")
+    h.set_defaults(f=lambda a: cmd_hook(a.evento, a.agente))
 
     a = p.parse_args(argv)
     a.f(a)

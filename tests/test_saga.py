@@ -14,6 +14,8 @@ class Base(unittest.TestCase):
                     "SAGA_SEM_PUSH": "1", "SAGA_SETTINGS": str(Path(self.tmp.name) / "settings.json"),
                     "SAGA_SKILLS_HOME": str(Path(self.tmp.name) / "casa")}
         (Path(self.tmp.name) / "casa" / ".claude" / "skills").mkdir(parents=True)
+        (self.home / "casa" / ".codex" / "skills").mkdir(parents=True)
+        (self.home / "casa" / ".gemini" / "config" / "skills").mkdir(parents=True)
         self.env.pop("SAGA_OFF", None)
         (self.home / "SKILL.md").write_text("x")
 
@@ -157,6 +159,42 @@ class TestBuscaEHooks(Base):
         ev = {"tool_name": "Bash", "tool_input": {"command": "x"}, "error": "syntax error"}
         self.assertEqual(self.saga("hook", "falha", entrada=json.dumps(ev)).strip(), "")
 
+    def test_codex_falha_e_conceito(self):
+        gid = self.geral()
+        self.ps(gid)
+        ev = {"tool_name": "Bash", "tool_input": {"command": "pwsh -Command 'a && b'"},
+              "tool_response": "The token '&&' is not a valid statement separator in this version."}
+        out = json.loads(self.saga("hook", "falha", "--agente", "codex", entrada=json.dumps(ev)))
+        self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "PostToolUse")
+        self.assertIn(gid, out["hookSpecificOutput"]["additionalContext"])
+
+    def test_codex_novo_e_sucesso(self):
+        ev = {"tool_name": "Bash", "tool_input": {"command": "python3 -c 'x'"},
+              "tool_response": "Traceback (most recent call last):\nNameError: name 'x' is not defined"}
+        self.assertIn("erro novo", self.saga("hook", "falha", "--agente", "codex", entrada=json.dumps(ev)))
+        for saida in ("ok", "Process exited with code 0\nNameError: teste", {"exit_code": 0, "output": "NameError: teste"}):
+            ev["tool_response"] = saida
+            self.assertEqual(self.saga("hook", "falha", "--agente", "codex", entrada=json.dumps(ev)), "")
+
+    def test_antigravity_preserva_saida_e_injeta_conceito(self):
+        gid = self.geral()
+        self.ps(gid)
+        saida = "Command exited with code 1.\nThe token '&&' is not a valid statement separator"
+        ev = {"toolCall": {"name": "run_command", "args": {"CommandLine": "pwsh -Command 'a && b'"}}, "result": saida}
+        out = json.loads(self.saga("hook", "falha", "--agente", "antigravity", entrada=json.dumps(ev)))
+        self.assertTrue(out["overwriteResult"].startswith(saida + "\n\n"))
+        self.assertIn(gid, out["overwriteResult"])
+        ev["result"] = "Command exited with code 0.\nSyntaxError: exemplo"
+        self.assertEqual(json.loads(self.saga("hook", "falha", "--agente", "antigravity", entrada=json.dumps(ev))), {})
+
+    def test_antigravity_previne_e_libera(self):
+        self.saga("registrar", "--local", "--escopo", "geral", "--erro", "comando de teste", "--previne", "saga-teste$")
+        ev = {"toolCall": {"name": "run_command", "args": {"CommandLine": "echo saga-teste"}}}
+        out = json.loads(self.saga("hook", "previne", "--agente", "antigravity", entrada=json.dumps(ev)))
+        self.assertEqual(out["decision"], "deny")
+        ev["toolCall"]["args"]["CommandLine"] += " # saga:ok"
+        self.assertEqual(json.loads(self.saga("hook", "previne", "--agente", "antigravity", entrada=json.dumps(ev))), {})
+
 
 class TestHooksSettings(Base):
     def settings(self):
@@ -195,6 +233,32 @@ class TestHooksSettings(Base):
         self.saga("editar", "--local", nid, "previne", "")
         self.assertEqual(self.settings()["PreToolUse"][0]["hooks"][0]["command"], "outro")
         self.assertEqual(len(self.settings()["PreToolUse"]), 1)
+
+    def test_instala_codex_e_antigravity_e_atualiza_previne(self):
+        codex = self.home / "casa/.codex/hooks.json"
+        agy = self.home / "casa/.gemini/config/hooks.json"
+        outros_codex = {"hooks": {"Stop": [{"hooks": [{"command": "outro"}]}]}}
+        outros_agy = {"outro": {"Stop": [{"command": "outro"}]}}
+        codex.write_text(json.dumps(outros_codex))
+        agy.write_text(json.dumps(outros_agy))
+        self.saga("instalar")
+        self.saga("instalar")
+        for arquivo, grupo, matcher, agente in ((codex, "hooks", "^Bash$", "codex"),
+                                               (agy, "saga", "run_command", "antigravity")):
+            h = json.loads(arquivo.read_text())[grupo]
+            self.assertNotIn("PreToolUse", h)
+            self.assertEqual(len(h["PostToolUse"]), 1)
+            self.assertEqual(h["PostToolUse"][0]["matcher"], matcher)
+            self.assertIn("--agente " + agente, h["PostToolUse"][0]["hooks"][0]["command"])
+        self.saga("registrar", "--local", "--escopo", "geral", "--erro", "teste", "--previne", "teste$")
+        for arquivo, grupo in ((codex, "hooks"), (agy, "saga")):
+            self.assertIn("PreToolUse", json.loads(arquivo.read_text())[grupo])
+        nid = next(iter(self.nos()))
+        self.saga("editar", "--local", nid, "arquivado", "sim")
+        for arquivo, grupo in ((codex, "hooks"), (agy, "saga")):
+            self.assertNotIn("PreToolUse", json.loads(arquivo.read_text())[grupo])
+        self.assertEqual(json.loads(codex.read_text())["hooks"]["Stop"], outros_codex["hooks"]["Stop"])
+        self.assertEqual(json.loads(agy.read_text())["outro"], outros_agy["outro"])
 
 
 class TestDadosReais(unittest.TestCase):
