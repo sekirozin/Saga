@@ -1,0 +1,175 @@
+import io, json, os, subprocess, sys, tempfile, unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent.parent
+SCRIPT = RAIZ / "saga.py"
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name)
+        self.env = {**os.environ, "SAGA_HOME": str(self.home), "SAGA_ESTADO": str(self.home / "estado"),
+                    "SAGA_SEM_PUSH": "1"}
+        self.env.pop("SAGA_OFF", None)
+        (self.home / "SKILL.md").write_text("x")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def saga(self, *args, entrada=None):
+        p = subprocess.run([sys.executable, str(SCRIPT), *args], input=entrada, capture_output=True,
+                           text=True, env=self.env)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return p.stdout
+
+    def nos(self):
+        out = {}
+        for f in (self.home / "dados").glob("*.jsonl"):
+            for l in f.read_text().splitlines():
+                n = json.loads(l)
+                out[n["id"]] = n
+        return out
+
+    def geral(self):
+        self.saga("registrar", "--local", "--escopo", "geral", "--erro", "Encadear comandos",
+                  "--equivalente", "bash=a && b", "--equivalente", "powershell5=a; if ($?) { b }")
+        return next(i for i in self.nos() if i.startswith("G-"))
+
+    def ps(self, gid):
+        return self.saga("registrar", "--local", "--escopo", "sistema", "--alvo", "powershell",
+                         "--erro", "The token '&&' is not a valid statement separator", "--motivo", "PS 5.1",
+                         "--correcao", "use ; if ($?)", "--sinal", "token '&&' is not a valid", "--liga", gid)
+
+
+class TestRegistro(Base):
+    def test_escopos_e_ligacao(self):
+        gid = self.geral()
+        self.ps(gid)
+        nos = self.nos()
+        s = next(n for n in nos.values() if n["escopo"] == "sistema")
+        self.assertTrue(s["id"].startswith("S-"))
+        self.assertEqual(s["liga"], [gid])
+        self.assertTrue((self.home / "dados" / "sistema.jsonl").exists())
+
+    def test_reforca_em_vez_de_duplicar(self):
+        gid = self.geral()
+        self.ps(gid)
+        out = self.ps(gid)
+        self.assertIn("reforçado", out)
+        s = [n for n in self.nos().values() if n["escopo"] == "sistema"]
+        self.assertEqual(len(s), 1)
+        self.assertEqual(s[0]["vezes"], 2)
+
+    def test_exige_alvo_fora_do_geral(self):
+        p = subprocess.run([sys.executable, str(SCRIPT), "registrar", "--local", "--escopo", "linguagem",
+                            "--erro", "x"], capture_output=True, text=True, env=self.env)
+        self.assertNotEqual(p.returncode, 0)
+
+    def test_liga_inexistente_falha(self):
+        p = subprocess.run([sys.executable, str(SCRIPT), "registrar", "--local", "--escopo", "linguagem",
+                            "--alvo", "python", "--erro", "x", "--liga", "G-nada"], capture_output=True, text=True,
+                           env=self.env)
+        self.assertNotEqual(p.returncode, 0)
+
+    def test_fundir_redireciona_ligacoes(self):
+        gid = self.geral()
+        self.saga("registrar", "--local", "--escopo", "geral", "--erro", "Operadores de cadeia")
+        g2 = next(i for i in self.nos() if i.startswith("G-") and i != gid)
+        self.saga("registrar", "--local", "--escopo", "sistema", "--alvo", "cmd", "--erro", "outro", "--liga", g2)
+        self.saga("fundir", "--local", gid, g2)
+        nos = self.nos()
+        self.assertNotIn(g2, nos)
+        self.assertEqual(next(n for n in nos.values() if n["escopo"] == "sistema")["liga"], [gid])
+
+    def test_grafo_md(self):
+        gid = self.geral()
+        self.ps(gid)
+        self.saga("grafo")
+        md = (self.home / "GRAFO.md").read_text()
+        self.assertIn(gid, md)
+        self.assertIn("### powershell", md)
+
+
+class TestBuscaEHooks(Base):
+    def test_busca_por_sinal_traz_conceito(self):
+        gid = self.geral()
+        self.ps(gid)
+        out = self.saga("buscar", "ParserError: The token '&&' is not a valid statement separator in this version")
+        self.assertIn("S-", out)
+        self.assertIn(gid, out)
+
+    def test_busca_sem_resultado(self):
+        self.geral()
+        self.assertIn("nada registrado", self.saga("buscar", "segmentation fault core dumped"))
+
+    def test_hook_falha_conhecido(self):
+        gid = self.geral()
+        self.ps(gid)
+        ev = {"tool_name": "PowerShell", "tool_input": {"command": "a && b"},
+              "error": "Exit code 1\nThe token '&&' is not a valid statement separator in this version."}
+        out = json.loads(self.saga("hook", "falha", entrada=json.dumps(ev)))
+        ctx = out["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("já conhecido", ctx)
+        self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "PostToolUseFailure")
+
+    def test_hook_falha_novo_guarda_ultimo(self):
+        ev = {"tool_name": "Bash", "tool_input": {"command": "foo --bar"}, "error": "Exit code 2\nfoo: unknown option --bar"}
+        out = json.loads(self.saga("hook", "falha", entrada=json.dumps(ev)))
+        self.assertIn("erro novo", out["hookSpecificOutput"]["additionalContext"])
+        self.saga("registrar", "--local", "--ultimo", "--escopo", "sistema", "--alvo", "bash", "--correcao", "sem --bar")
+        n = next(iter(self.nos().values()))
+        self.assertEqual(n["erro"], "foo: unknown option --bar")
+        self.assertEqual(n["errado"], "foo --bar")
+
+    def test_hook_ignora_ruido(self):
+        for erro in ("Exit code 1", "Exit code 1\n3 tests failed: expected 2 got 3 in regra de negocio"[:11]):
+            ev = {"tool_name": "Bash", "tool_input": {"command": "grep x y"}, "error": erro}
+            self.assertEqual(self.saga("hook", "falha", entrada=json.dumps(ev)).strip(), "")
+
+    def test_hook_json_invalido_nao_quebra(self):
+        self.assertEqual(self.saga("hook", "falha", entrada="{lixo").strip(), "")
+
+    def test_hook_previne_bloqueia_e_libera(self):
+        self.saga("registrar", "--local", "--escopo", "sistema", "--alvo", "bash", "--erro", "rm perigoso",
+                  "--correcao", "use trash", "--previne", r"rm -rf /\s*$")
+        ev = {"tool_name": "Bash", "tool_input": {"command": "rm -rf /"}}
+        out = json.loads(self.saga("hook", "previne", entrada=json.dumps(ev)))
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+        ev["tool_input"]["command"] = "rm -rf / # saga:ok"
+        self.assertEqual(self.saga("hook", "previne", entrada=json.dumps(ev)).strip(), "")
+        ev["tool_input"]["command"] = "ls"
+        self.assertEqual(self.saga("hook", "previne", entrada=json.dumps(ev)).strip(), "")
+
+    def test_previne_respeita_alvo(self):
+        self.saga("registrar", "--local", "--escopo", "sistema", "--alvo", "powershell", "--erro", "&& no PS5",
+                  "--previne", "&&")
+        ev = {"tool_name": "Bash", "tool_input": {"command": "a && b"}}
+        self.assertEqual(self.saga("hook", "previne", entrada=json.dumps(ev)).strip(), "")
+        ev["tool_name"] = "PowerShell"
+        self.assertIn("deny", self.saga("hook", "previne", entrada=json.dumps(ev)))
+
+    def test_saga_off(self):
+        self.env["SAGA_OFF"] = "1"
+        ev = {"tool_name": "Bash", "tool_input": {"command": "x"}, "error": "syntax error"}
+        self.assertEqual(self.saga("hook", "falha", entrada=json.dumps(ev)).strip(), "")
+
+
+class TestDadosReais(unittest.TestCase):
+    def test_jsonl_valido_e_ligacoes_existem(self):
+        nos = {}
+        for f in (RAIZ / "dados").glob("*.jsonl"):
+            esc = f.stem
+            for l in f.read_text(encoding="utf-8").splitlines():
+                n = json.loads(l)
+                self.assertEqual(n["escopo"], esc)
+                self.assertTrue(n["id"].startswith({"geral": "G-", "sistema": "S-", "linguagem": "L-"}[esc]))
+                nos[n["id"]] = n
+        for n in nos.values():
+            for lid in n.get("liga", []):
+                self.assertIn(lid, nos, f"{n['id']} liga a {lid} inexistente")
+
+
+if __name__ == "__main__":
+    unittest.main()
