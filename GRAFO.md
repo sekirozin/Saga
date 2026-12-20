@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-18 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+19 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -37,6 +37,7 @@ Sintaxe de atribuição/exportação muda por shell
 
 Biblioteca não instalada para o interpretador em uso
 - **python:** `python3 -m venv /tmp/ambiente; /tmp/ambiente/bin/pip install pacote`
+- ↳ [L-e5cb](#l-e5cb) linguagem/python: ModuleNotFoundError: No module named fitz
 
 ### G-38e5 · Encadear comandos (o 2º só roda se o 1º der certo)
 
@@ -170,6 +171,18 @@ O carregador precisa saber o formato do módulo
 **Conceito:** [G-182c](#g-182c)
 
 ### python
+
+#### L-e5cb
+
+**Erro:** ModuleNotFoundError: No module named fitz (1x)  
+**Motivo:** PyMuPDF ausente no interpretador ativo  
+**Correção:** Instalar pymupdf em venv isolado e importar pymupdf  
+**Errado:** `pdftotext -layout -f 47 -l 48 '/mnt/pugotilab/Read/RPG/Naruto/Naruto-RPG-Livro.pdf' - | head -155; python3 - <<'PY'
+import fitz
+p=fitz.open('/mnt/pugotilab/Read/RPG/Naruto/Naruto-RPG-Livro.pdf')[46]
+f`  
+**Certo:** `python3 -m venv /tmp/ambiente; /tmp/ambiente/bin/pip install pymupdf`  
+**Conceito:** [G-fbec](#g-fbec)
 
 #### L-fbbf
 
