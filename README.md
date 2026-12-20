@@ -16,7 +16,7 @@ Nós de sistema e linguagem se ligam aos conceitos gerais. A visão navegável e
 
 - O agente nunca lê o banco: `saga.py buscar` devolve no máximo 3 nós curtos.
 - Hook `PostToolUseFailure` (Bash/PowerShell): quando um comando falha, injeta só a correção conhecida, ou um lembrete de uma linha para registrar o erro novo.
-- Hook `PreToolUse`: bloqueia antes de rodar um comando que bate com um padrão `previne` já aprendido.
+- Hook `PreToolUse`: bloqueia antes de rodar um comando que bate com um padrão `previne` já aprendido. Como roda antes de **todo** comando (~165 ms), a Saga só o liga enquanto existir pelo menos uma regra `previne`, e o desliga sozinha quando não houver nenhuma.
 
 ## Instalar
 

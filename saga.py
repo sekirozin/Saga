@@ -385,6 +385,7 @@ def sincronizar(msg, push=True):
 def finalizar(a, msg):
     if not getattr(a, "local", False):
         sincronizar(msg)
+    instalar_hooks(instalar=False)
 
 
 def cmd_grafo(_a):
@@ -395,6 +396,7 @@ def cmd_grafo(_a):
 def cmd_sincronizar(a):
     sincronizar(a.mensagem or "sincroniza")
     instalar_skill(silencioso=True)
+    instalar_hooks(instalar=False)
 
 
 # ---------------------------------------------------------------- hooks
@@ -467,7 +469,7 @@ DESTINOS_SKILL = [".claude/skills/saga", ".codex/skills/saga", ".agents/skills/s
 def instalar_skill(silencioso=False):
     origem = RAIZ / "SKILL.md"
     for d in DESTINOS_SKILL:
-        alvo = Path.home() / d / "SKILL.md"
+        alvo = Path(os.environ.get("SAGA_SKILLS_HOME") or Path.home()) / d / "SKILL.md"
         if not alvo.parent.parent.exists():
             continue
         if not alvo.exists() or alvo.read_bytes() != origem.read_bytes():
@@ -477,23 +479,42 @@ def instalar_skill(silencioso=False):
                 print(f"skill → {alvo}")
 
 
-def instalar_hooks():
-    cfg = Path.home() / ".claude" / "settings.json"
+def arquivo_settings():
+    return Path(os.environ.get("SAGA_SETTINGS") or Path.home() / ".claude" / "settings.json")
+
+
+def tem_hook_saga(hooks, evento):
+    return any("saga.py" in h.get("command", "") for e in hooks.get(evento, []) for h in e.get("hooks", []))
+
+
+def instalar_hooks(instalar=True):
+    """PostToolUseFailure sempre; PreToolUse só enquanto houver regra `previne` (ele roda antes de todo comando).
+    Com instalar=False só ajusta o PreToolUse, e só se a Saga já estiver instalada nesta máquina."""
+    cfg = arquivo_settings()
     s = json.loads(cfg.read_text(encoding="utf-8")) if cfg.exists() else {}
+    hooks = s.setdefault("hooks", {})
+    if not instalar and not tem_hook_saga(hooks, "PostToolUseFailure"):
+        return
     py = "py -3" if os.name == "nt" else "python3"
     script = str(RAIZ / "saga.py").replace("\\", "/")
-    hooks = s.setdefault("hooks", {})
-    mudou = False
-    for evento, arg in (("PostToolUseFailure", "falha"), ("PreToolUse", "previne")):
-        lista = hooks.setdefault(evento, [])
-        cmd = f'{py} "{script}" hook {arg}'
-        if any("saga.py" in h.get("command", "") for e in lista for h in e.get("hooks", [])):
-            continue
-        lista.append({"matcher": "Bash|PowerShell", "hooks": [{"type": "command", "command": cmd, "timeout": 10}]})
-        mudou = True
+    quer_previne = any(n.get("previne") and not n.get("arquivado") for n in carregar().values())
+    mudou = []
+    for evento, arg, quer in (("PostToolUseFailure", "falha", True), ("PreToolUse", "previne", quer_previne)):
+        tem = tem_hook_saga(hooks, evento)
+        if quer and not tem:
+            hooks.setdefault(evento, []).append({"matcher": "Bash|PowerShell", "hooks": [
+                {"type": "command", "command": f'{py} "{script}" hook {arg}', "timeout": 10}]})
+            mudou.append(f"+{evento}")
+        elif tem and not quer:
+            hooks[evento] = [e for e in hooks[evento]
+                             if not any("saga.py" in h.get("command", "") for h in e.get("hooks", []))]
+            if not hooks[evento]:
+                del hooks[evento]
+            mudou.append(f"-{evento}")
     if mudou:
+        cfg.parent.mkdir(parents=True, exist_ok=True)
         cfg.write_text(json.dumps(s, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        print(f"hooks → {cfg}")
+        print(f"saga: hooks {' '.join(mudou)} em {cfg}")
 
 
 def cmd_instalar(_a):

@@ -11,7 +11,9 @@ class Base(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.home = Path(self.tmp.name)
         self.env = {**os.environ, "SAGA_HOME": str(self.home), "SAGA_ESTADO": str(self.home / "estado"),
-                    "SAGA_SEM_PUSH": "1"}
+                    "SAGA_SEM_PUSH": "1", "SAGA_SETTINGS": str(Path(self.tmp.name) / "settings.json"),
+                    "SAGA_SKILLS_HOME": str(Path(self.tmp.name) / "casa")}
+        (Path(self.tmp.name) / "casa" / ".claude" / "skills").mkdir(parents=True)
         self.env.pop("SAGA_OFF", None)
         (self.home / "SKILL.md").write_text("x")
 
@@ -154,6 +156,45 @@ class TestBuscaEHooks(Base):
         self.env["SAGA_OFF"] = "1"
         ev = {"tool_name": "Bash", "tool_input": {"command": "x"}, "error": "syntax error"}
         self.assertEqual(self.saga("hook", "falha", entrada=json.dumps(ev)).strip(), "")
+
+
+class TestHooksSettings(Base):
+    def settings(self):
+        f = self.home / "settings.json"
+        return json.loads(f.read_text()).get("hooks", {}) if f.exists() else {}
+
+    def test_instalar_sem_previne_so_poe_falha(self):
+        self.geral()
+        self.saga("instalar")
+        h = self.settings()
+        self.assertEqual((self.home / "casa/.claude/skills/saga/SKILL.md").read_text(), "x")
+        self.assertIn("PostToolUseFailure", h)
+        self.assertNotIn("PreToolUse", h)
+
+    def test_previne_liga_e_arquivar_desliga(self):
+        self.saga("instalar")
+        self.saga("registrar", "--local", "--escopo", "sistema", "--alvo", "bash", "--erro", "rm perigoso",
+                  "--previne", "rm -rf /$")
+        self.assertIn("PreToolUse", self.settings())
+        nid = next(iter(self.nos()))
+        self.saga("editar", "--local", nid, "arquivado", "sim")
+        self.assertNotIn("PreToolUse", self.settings())
+
+    def test_nao_instala_sozinho_onde_nao_foi_instalada(self):
+        self.saga("registrar", "--local", "--escopo", "sistema", "--alvo", "bash", "--erro", "x", "--previne", "x$")
+        self.assertEqual(self.settings(), {})
+
+    def test_preserva_outros_hooks(self):
+        f = self.home / "settings.json"
+        f.write_text(json.dumps({"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "outro"}]}]}}))
+        self.saga("instalar")
+        self.assertEqual(len(self.settings()["PreToolUse"]), 1)
+        self.saga("registrar", "--local", "--escopo", "sistema", "--alvo", "bash", "--erro", "y", "--previne", "y$")
+        self.assertEqual(len(self.settings()["PreToolUse"]), 2)
+        nid = next(iter(self.nos()))
+        self.saga("editar", "--local", nid, "previne", "")
+        self.assertEqual(self.settings()["PreToolUse"][0]["hooks"][0]["command"], "outro")
+        self.assertEqual(len(self.settings()["PreToolUse"]), 1)
 
 
 class TestDadosReais(unittest.TestCase):

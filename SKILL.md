@@ -1,6 +1,6 @@
 ---
 name: saga
-description: Grafo de erros que aprende com as próprias falhas (escopos Geral, Sistema, Linguagem). Use SEMPRE que um comando de terminal (Bash, PowerShell, CMD, fish, SSH, terminal de IDE) ou um código (Python, JS/TS, C, C#, Java, Rust, Go...) falhar por gramática, sintaxe, semântica, flag ou comando inexistente: primeiro busque a correção conhecida, depois de corrigir registre o erro. Também quando o hook da Saga avisar "erro novo" ou "erro já conhecido".
+description: Memória de erros de terminal (Bash, PowerShell, CMD, SSH, IDE) e de código (sintaxe/semântica). Use quando um comando ou código falhar ou o hook da Saga avisar: busque a correção e registre.
 ---
 
 # Saga
@@ -27,7 +27,7 @@ Sistema e linguagem devem se ligar (`--liga G-id`) a um conceito geral: é isso 
      --sinal "token '&&' is not a valid" --liga G-xxxx [--previne "regex do comando errado"]
    ```
    Sem conceito geral adequado, crie-o antes (`--escopo geral --erro "<conceito>" --equivalente bash='...'`).
-   `--previne` faz o hook bloquear o comando errado antes de rodar: use só com regex bem específica.
+   `--previne` faz o hook bloquear o comando errado antes de rodar (o hook PreToolUse só fica ligado enquanto existir alguma regra dessas): use só com regex bem específica.
 4. Registrar já faz commit + push. Sem rede: `--local` e depois `saga.py sincronizar`.
 
 Não registre: erro de lógica do projeto, teste que falhou por regra de negócio, `grep` sem resultado, rede fora do ar.
