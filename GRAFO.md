@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-17 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+18 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -32,6 +32,11 @@ Sintaxe de atribuição/exportação muda por shell
 - **fish:** `set -gx VAR v`
 - **powershell:** `$env:VAR = 'v'`
 - ↳ [S-a0e8](#s-a0e8) sistema/fish: fish: Unsupported use of '='. In fish, please use 'set VAR value'
+
+### G-fbec · Dependência de execução ausente no ambiente ativo
+
+Biblioteca não instalada para o interpretador em uso
+- **python:** `python3 -m venv /tmp/ambiente; /tmp/ambiente/bin/pip install pacote`
 
 ### G-38e5 · Encadear comandos (o 2º só roda se o 1º der certo)
 
