@@ -96,7 +96,7 @@ O carregador precisa saber o formato do módulo
 
 #### S-e184
 
-**Erro:** command not found: <comando inteiro guardado numa variável> (1x)  
+**Erro:** command not found: <comando inteiro guardado numa variável> (2x)  
 **Motivo:** zsh não faz word splitting de $VAR sem aspas: a string inteira vira o nome do comando  
 **Correção:** use função, array (S=(python3 x.py); $S) ou ${=S}  
 **Errado:** `S="python3 x.py"; $S arg`  
