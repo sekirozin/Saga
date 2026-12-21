@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-24 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+27 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -64,6 +64,13 @@ Shells divergem sobre dividir $VAR em várias palavras
 - **powershell:** `& $cmd @args`
 - **zsh:** `$VAR não divide; use ${=VAR}, array ou função`
 - ↳ [S-e184](#s-e184) sistema/zsh: command not found: <comando inteiro guardado numa variável>
+
+### G-791f · Interpretação de argumentos pelo shell antes de chamar um programa
+
+O shell interpreta aspas e caminhos conforme o tipo de comando e a plataforma.
+- **powershell:** `usar $HOME e delimitar o texto com aspas que não apareçam no conteúdo`
+- ↳ [S-9862](#s-9862) sistema/powershell: Apóstrofo tipográfico encerra string de aspas simples no PowerShell
+- ↳ [S-9952](#s-9952) sistema/powershell: Caminho com til literal em programa externo no Windows PowerShell
 
 ### G-a990 · Invocar o interpretador Python
 
@@ -150,6 +157,25 @@ A inferência pode manter um empréstimo por mais tempo que uma chamada.
 **Errado:** `python3 script.py`  
 **Certo:** `py -3 script.py`  
 **Conceito:** [G-a990](#g-a990)
+
+#### S-9862
+
+**Erro:** Apóstrofo tipográfico encerra string de aspas simples no PowerShell (1x)  
+**Motivo:** O PowerShell reconhece o caractere U+2019 como delimitador de aspas simples.  
+**Correção:** Ao passar texto com apóstrofo interno, delimite o argumento com aspas duplas ou escape o apóstrofo.  
+**Errado:** `C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -Command $OutputEncoding=[System.Text.UTF8Encoding]::new($false); $env:PYTHONUTF8=1; Set-Location ~/IA/PugotiAI; @'
+import {createServer} from`  
+**Certo:** `Write-Output d’água`  
+**Conceito:** [G-791f](#g-791f)
+
+#### S-9952
+
+**Erro:** Caminho com til literal em programa externo no Windows PowerShell (1x)  
+**Motivo:** O til em argumento de programa nativo pode chegar sem expansão ao diretório pessoal.  
+**Correção:** Use a variável HOME do PowerShell entre aspas duplas ou mude de pasta com Set-Location antes de chamar o executável.  
+**Errado:** `py -3 ~/projeto/teste.py`  
+**Certo:** `Set-Location $HOME; py -3 projeto/teste.py`  
+**Conceito:** [G-791f](#g-791f)
 
 #### S-ae51
 
