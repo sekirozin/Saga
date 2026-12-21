@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-19 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+20 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -14,6 +14,12 @@ Cada shell/linguagem tem regra própria para aspas dentro de aspas
 - **powershell:** `'' dentro de aspas simples; crase escapa em aspas duplas`
 - **python:** `use aspas diferentes da externa`
 - ↳ [L-fbbf](#l-fbbf) linguagem/python: SyntaxError: f-string: expecting '}' (aspas iguais dentro da f-string)
+
+### G-1ca9 · Codificacoes incompatíveis em pipe de texto
+
+Texto Unicode pode ser alterado quando processos usam codificacoes diferentes.
+- **powershell:** `Definir OutputEncoding como UTF-8 antes de enviar texto Unicode ao programa externo.`
+- **python:** `Ler a entrada padrao em UTF-8 quando o pipe envia UTF-8.`
 
 ### G-8b0c · Correspondência exata do texto em edição localizada
 
