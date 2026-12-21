@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-22 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+24 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -87,6 +87,12 @@ O carregador precisa saber o formato do módulo
 - **python:** `import pkg (precisa estar no sys.path)`
 - ↳ [L-3890](#l-3890) linguagem/javascript: SyntaxError: Cannot use import statement outside a module
 - ↳ [S-2654](#s-2654) sistema/vite: Svelte SSR via Vite: contexto nulo em push_element ao acessar context.function
+
+### G-9d52 · Tempo de vida de referências em chamadas sucessivas
+
+A inferência pode manter um empréstimo por mais tempo que uma chamada.
+- **rust:** `anotar o parâmetro de referência da closure para admitir um tempo de vida por chamada`
+- ↳ [L-2322](#l-2322) linguagem/rust: E0502 ao modificar um valor entre duas chamadas de uma closure de leitura
 
 ## Sistema
 
@@ -220,3 +226,14 @@ f`
 **Errado:** `f"{d["k"]}"`  
 **Certo:** `f"{d['k']}"`  
 **Conceito:** [G-4d70](#g-4d70)
+
+### rust
+
+#### L-2322
+
+**Erro:** E0502 ao modificar um valor entre duas chamadas de uma closure de leitura (1x)  
+**Motivo:** Sem anotação na referência da closure o empréstimo imutável pode abranger ambas as chamadas.  
+**Correção:** Se a closure devolve dados próprios, explicite o parâmetro como referência para aceitar um empréstimo por chamada.  
+**Errado:** `let read = |v| parse(v);`  
+**Certo:** `let read = |v: &Value| parse(v);`  
+**Conceito:** [G-9d52](#g-9d52)
