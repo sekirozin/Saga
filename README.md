@@ -18,7 +18,7 @@ Nós de sistema e linguagem se ligam aos conceitos gerais. A visão navegável e
 - Hook `PostToolUseFailure` no Claude Code (Bash/PowerShell/Edit/MultiEdit/Write) e `PostToolUse` no Codex (Bash/apply_patch) e Antigravity (run_command/edit_file/write_file): identifica a falha e injeta a correção ou um lembrete. No Codex, se a saída não incluir o código de retorno, a Saga procura linhas típicas de diagnóstico.
 - Codex e Antigravity chamam o hook após comandos e edições. Saídas sem diagnóstico ou com sucesso explícito são ignoradas sem consultar o grafo. Na edição, o diagnóstico é consultado pelo nome da ferramenta, sem armazenar o conteúdo dos argumentos de edição.
 - No Antigravity, `PreInvocation` recupera erros nativos de ferramentas de edição no final do transcript, quando o `PostToolUse` não entrega o diagnóstico ao modelo. A mensagem é injetada uma vez por erro.
-- No Codex, `Stop` verifica se a última chamada de edição do turno falhou no modo de código sem diagnóstico da Saga e pede uma única continuação para apresentar a correção. Uma edição bem-sucedida posterior encerra essa verificação.
+- No Codex, `Stop` recupera falhas de terminal e edição do turno quando o modo de código não entrega o diagnóstico em `PostToolUse`. Mostra no máximo a última falha de cada tipo, sem repetir orientações já injetadas, em uma única continuação. Uma edição bem-sucedida ou a reexecução bem-sucedida do mesmo comando limpa a respectiva falha.
 - Hook `PreToolUse`: bloqueia antes de rodar um comando que bate com um padrão `previne` já aprendido. Como roda antes de **todo** comando (~165 ms), a Saga só o liga enquanto existir pelo menos uma regra `previne`, e o desliga sozinha quando não houver nenhuma.
 
 ## Instalar

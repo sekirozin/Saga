@@ -275,6 +275,54 @@ class TestBuscaEHooks(Base):
         transcript.write_text("\n".join(json.dumps(x) for x in registros))
         self.assertEqual(json.loads(self.saga("hook", "finalizacao", "--agente", "codex", entrada=json.dumps(ev))), {})
 
+    def test_codex_recupera_terminal_e_patch_sem_repetir_contexto(self):
+        gid = self.geral()
+        self.ps(gid)
+        self.saga("registrar", "--local", "--escopo", "geral", "--erro", "Correspondência exata",
+                  "--correcao", "releia o arquivo", "--sinal", "failed to find expected lines")
+        patch_gid = next(n["id"] for n in self.nos().values() if n["erro"] == "Correspondência exata")
+        self.saga("registrar", "--local", "--escopo", "sistema", "--alvo", "codex", "--erro",
+                  "apply_patch verification failed: Failed to find expected lines", "--correcao", "ajuste a âncora",
+                  "--sinal", "failed to find expected lines", "--liga", patch_gid)
+        transcript = self.home / "rollout.jsonl"
+        ev = {"transcript_path": str(transcript), "turn_id": "turno", "stop_hook_active": False}
+        inicio = {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turno"}}
+        comando = ["powershell.exe", "-Command", "a && b"]
+        erro = "The token '&&' is not a valid statement separator"
+        terminal = {"type": "event_msg", "payload": {"type": "item_completed", "turn_id": "turno",
+                    "item": {"type": "CommandExecution", "command": comando, "exit_code": 1,
+                             "status": "failed", "aggregated_output": erro}}}
+        sucesso = {"type": "event_msg", "payload": {"type": "item_completed", "turn_id": "turno",
+                    "item": {"type": "CommandExecution", "command": comando, "exit_code": 0,
+                             "status": "completed", "aggregated_output": erro}}}
+        patch = [
+            {"type": "response_item", "payload": {"type": "custom_tool_call", "name": "exec", "call_id": "p1",
+                                                       "input": "await tools.apply_patch('PRIVATE')"}},
+            {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "p1",
+                 "output": [{"type": "input_text", "text": "Script error:\napply_patch verification failed: Failed to find expected lines"}]}},
+        ]
+
+        def finalizar(registros):
+            transcript.write_text("\n".join(json.dumps(x) for x in [inicio, *registros]))
+            return json.loads(self.saga("hook", "finalizacao", "--agente", "codex", entrada=json.dumps(ev)))
+
+        self.assertEqual(finalizar([sucesso]), {})
+        self.assertEqual(finalizar([terminal, sucesso]), {})
+        terminal_msg = finalizar([terminal])["reason"]
+        self.assertIn(gid, terminal_msg)
+        combined = finalizar([terminal, *patch])["reason"]
+        self.assertIn(gid, combined)
+        self.assertIn("Correspondência exata", combined)
+        self.assertEqual(combined.count(patch_gid), 1)
+        self.assertEqual(combined.count("Saga — erro"), 2)
+        self.assertNotIn("PRIVATE", combined)
+        ja_injetado = {"type": "response_item", "payload": {"type": "message", "role": "user",
+                       "content": [{"type": "input_text", "text": terminal_msg}]}}
+        self.assertEqual(finalizar([terminal, ja_injetado]), {})
+        restantes = finalizar([terminal, ja_injetado, *patch])["reason"]
+        self.assertNotIn(gid, restantes)
+        self.assertIn("Correspondência exata", restantes)
+
 
 class TestHooksSettings(Base):
     def settings(self):

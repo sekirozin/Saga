@@ -447,6 +447,9 @@ def hook_falha(dados):
     nos = carregar()
     hits = buscar(erro + "\n" + comando, alvos, 2, nos=nos)
     if hits:
+        # A correção específica já inclui a referência ao conceito geral.
+        ligados = {lid for n in hits if n.get("correcao") for lid in n.get("liga", [])}
+        hits = [n for n in hits if n["escopo"] != "geral" or n["id"] not in ligados]
         return "Saga — erro já conhecido, aplique a correção:\n" + "\n".join(formatar(n, nos, True) for n in hits)
     if not SINAIS_APRENDER.search(erro):
         return None
@@ -582,21 +585,36 @@ def recuperar_edicao_antigravity(dados):
     return {"injectSteps": [{"systemMessage": {"systemMessage": msg}} for msg in dict.fromkeys(msgs)]}
 
 
-def recuperar_edicao_codex(dados):
-    """O modo de código pode falhar antes de disparar PostToolUse."""
+def recuperar_falhas_codex(dados):
+    """Recupera erros de terminal e edição que não dispararam PostToolUse."""
     if dados.get("stop_hook_active"):
         return {}
     registros = ler_final_transcript(dados.get("transcript_path"))
     chamadas = {}
-    falha = ""
+    falhas = {}
+    avisos = []
     turno = False
-    for registro in registros:
+    for indice, registro in enumerate(registros):
         p = registro.get("payload") or {}
         tipo = p.get("type")
         if registro.get("type") == "event_msg" and tipo == "task_started":
             turno = p.get("turn_id") == dados.get("turn_id")
             chamadas.clear()
-            falha = ""
+            falhas.clear()
+            avisos.clear()
+        if registro.get("type") == "event_msg" and tipo == "item_completed" and p.get("turn_id") == dados.get("turn_id"):
+            item = p.get("item") or {}
+            if item.get("type") == "CommandExecution":
+                comando = " ".join(item.get("command") or [])
+                status = item.get("exit_code")
+                if status == 0:
+                    anterior = falhas.get("terminal")
+                    if anterior and anterior[1]["tool_input"]["command"] == comando:
+                        falhas.pop("terminal", None)
+                elif isinstance(status, int) and item.get("aggregated_output"):
+                    ferramenta = "PowerShell" if os.name == "nt" else "Bash"
+                    falhas["terminal"] = (indice, {"tool_name": ferramenta, "tool_input": {"command": comando},
+                                                    "error": item["aggregated_output"]})
         if not turno or registro.get("type") != "response_item":
             continue
         if tipo in ("function_call", "custom_tool_call"):
@@ -616,15 +634,25 @@ def recuperar_edicao_codex(dados):
                 falha = ""
             else:
                 falha = erro_saida(saida, "apply_patch")
-        elif tipo == "message" and falha and "Saga — erro" in str(p.get("content") or ""):
-            falha = ""
-    if not falha:
+            if falha:
+                falhas["edicao"] = (indice, {"tool_name": "apply_patch", "error": falha})
+            else:
+                falhas.pop("edicao", None)
+        elif tipo == "message":
+            conteudo = p.get("content") or []
+            if isinstance(conteudo, list):
+                conteudo = "\n".join(x.get("text", "") for x in conteudo if isinstance(x, dict))
+            if "Saga — erro" in str(conteudo):
+                avisos.append((indice, str(conteudo)))
+    # Uma orientação já injetada por PostToolUse não precisa ser repetida.
+    msgs = []
+    for indice, falha in sorted(falhas.values(), key=lambda par: par[0]):
+        txt = hook_falha(falha)
+        if txt and txt not in msgs and not any(i > indice and txt in aviso for i, aviso in avisos):
+            msgs.append(txt)
+    if not msgs:
         return {}
-    # Uma falha já seguida por uma edição bem-sucedida não exige outro turno.
-    txt = hook_falha({"tool_name": "apply_patch", "error": falha})
-    if not txt:
-        return {}
-    return {"decision": "block", "reason": txt + "\nConsulte a Saga e considere a correção conforme o pedido atual."}
+    return {"decision": "block", "reason": "\n\n".join(msgs) + "\nConsulte a Saga e considere a correção conforme o pedido atual."}
 
 
 def cmd_hook(evento, agente):
@@ -641,7 +669,7 @@ def cmd_hook(evento, agente):
             print(json.dumps(recuperar_edicao_antigravity(dados), ensure_ascii=False))
             return
         if evento == "finalizacao" and agente == "codex":
-            print(json.dumps(recuperar_edicao_codex(dados), ensure_ascii=False))
+            print(json.dumps(recuperar_falhas_codex(dados), ensure_ascii=False))
             return
         original = dados
         if agente == "antigravity":
