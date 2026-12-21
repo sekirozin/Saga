@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-20 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+21 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -20,6 +20,7 @@ Cada shell/linguagem tem regra própria para aspas dentro de aspas
 Texto Unicode pode ser alterado quando processos usam codificacoes diferentes.
 - **powershell:** `Definir OutputEncoding como UTF-8 antes de enviar texto Unicode ao programa externo.`
 - **python:** `Ler a entrada padrao em UTF-8 quando o pipe envia UTF-8.`
+- ↳ [S-f790](#s-f790) sistema/powershell: Pipeline do Windows PowerShell pode corromper caracteres Unicode em script Python
 
 ### G-8b0c · Correspondência exata do texto em edição localizada
 
@@ -151,6 +152,15 @@ O carregador precisa saber o formato do módulo
 **Errado:** `a && b`  
 **Certo:** `a; if ($?) { b }`  
 **Conceito:** [G-38e5](#g-38e5)
+
+#### S-f790
+
+**Erro:** Pipeline do Windows PowerShell pode corromper caracteres Unicode em script Python (1x)  
+**Motivo:** A codificacao padrao do pipeline divergiu do UTF-8 esperado na entrada do Python; a busca por texto acentuado nao encontrou a ancora.  
+**Correção:** Defina OutputEncoding como UTF-8 sem BOM antes do pipeline para o Python.  
+**Errado:** `Enviar script Unicode pelo pipeline sem definir OutputEncoding.`  
+**Certo:** `$OutputEncoding = [System.Text.UTF8Encoding]::new($false) antes de enviar o script para py -3.`  
+**Conceito:** [G-1ca9](#g-1ca9)
 
 ### zsh
 
