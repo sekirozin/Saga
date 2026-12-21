@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-21 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+22 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -86,6 +86,7 @@ O carregador precisa saber o formato do módulo
 - **javascript-esm:** `import x from 'y' (type: module ou .mjs)`
 - **python:** `import pkg (precisa estar no sys.path)`
 - ↳ [L-3890](#l-3890) linguagem/javascript: SyntaxError: Cannot use import statement outside a module
+- ↳ [S-2654](#s-2654) sistema/vite: Svelte SSR via Vite: contexto nulo em push_element ao acessar context.function
 
 ## Sistema
 
@@ -161,6 +162,17 @@ O carregador precisa saber o formato do módulo
 **Errado:** `Enviar script Unicode pelo pipeline sem definir OutputEncoding.`  
 **Certo:** `$OutputEncoding = [System.Text.UTF8Encoding]::new($false) antes de enviar o script para py -3.`  
 **Conceito:** [G-1ca9](#g-1ca9)
+
+### vite
+
+#### S-2654
+
+**Erro:** Svelte SSR via Vite: contexto nulo em push_element ao acessar context.function (1x)  
+**Motivo:** Carregar render diretamente pelo Node e o componente pelo Vite pode criar duas instâncias do runtime Svelte com contextos separados.  
+**Correção:** Carregue svelte/server e o componente com o mesmo servidor Vite via ssrLoadModule.  
+**Errado:** `import { render } from 'svelte/server' com componente via ssrLoadModule`  
+**Certo:** `const { render } = await server.ssrLoadModule('svelte/server')`  
+**Conceito:** [G-182c](#g-182c)
 
 ### zsh
 
