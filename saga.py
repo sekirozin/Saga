@@ -603,6 +603,8 @@ def recuperar_falhas_codex(dados):
             falhas.clear()
             avisos.clear()
         if registro.get("type") == "event_msg" and tipo == "item_completed" and p.get("turn_id") == dados.get("turn_id"):
+            # Em turnos longos, task_started pode ter ficado fora da cauda lida.
+            turno = True
             item = p.get("item") or {}
             if item.get("type") == "CommandExecution":
                 comando = " ".join(item.get("command") or [])

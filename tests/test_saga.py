@@ -319,6 +319,9 @@ class TestBuscaEHooks(Base):
         ja_injetado = {"type": "response_item", "payload": {"type": "message", "role": "user",
                        "content": [{"type": "input_text", "text": terminal_msg}]}}
         self.assertEqual(finalizar([terminal, ja_injetado]), {})
+        # A cauda do transcript pode começar pelo resultado estruturado do terminal.
+        transcript.write_text("\n".join(json.dumps(x) for x in [terminal, ja_injetado]))
+        self.assertEqual(json.loads(self.saga("hook", "finalizacao", "--agente", "codex", entrada=json.dumps(ev))), {})
         restantes = finalizar([terminal, ja_injetado, *patch])["reason"]
         self.assertNotIn(gid, restantes)
         self.assertIn("Correspondência exata", restantes)
