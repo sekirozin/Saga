@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-28 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+29 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -129,7 +129,7 @@ A inferência pode manter um empréstimo por mais tempo que uma chamada.
 
 #### S-cf51
 
-**Erro:** apply_patch verification failed: Failed to find expected lines (1x)  
+**Erro:** apply_patch verification failed: Failed to find expected lines (2x)  
 **Motivo:** As linhas de contexto ou remoção do patch não correspondem ao texto atual do arquivo.  
 **Correção:** Leia novamente o trecho atual, ajuste o contexto e as linhas removidas do patch para uma ocorrência inequívoca e confirme o resultado.  
 **Errado:** `Patch com linhas antigas que já mudaram`  
@@ -157,6 +157,13 @@ A inferência pode manter um empréstimo por mais tempo que uma chamada.
 **Errado:** `python3 script.py`  
 **Certo:** `py -3 script.py`  
 **Conceito:** [G-a990](#g-a990)
+
+#### S-7e57
+
+**Erro:** npm.ps1 nao pode ser carregado porque a execucao de scripts foi desabilitada (1x)  
+**Motivo:** ExecutionPolicy bloqueia npm.ps1 no Windows PowerShell  
+**Correção:** Usar npm.cmd em vez de npm no PowerShell  
+**Certo:** `npm.cmd run check`  
 
 #### S-9862
 
