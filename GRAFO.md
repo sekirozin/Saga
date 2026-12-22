@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-29 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+30 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -283,3 +283,11 @@ f`
 **Errado:** `let read = |v| parse(v);`  
 **Certo:** `let read = |v: &Value| parse(v);`  
 **Conceito:** [G-9d52](#g-9d52)
+
+#### L-9292
+
+**Erro:** error: could not compile `pugotiai` (lib test) due to 1 previous error (1x)  
+**Motivo:** char::encode_utf16 retorna &mut [u16], incompatível com padrão for &unit  
+**Correção:** Usar for &mut unit ou .iter().copied() ao iterar encode_utf16  
+**Errado:** `$env:CARGO_TARGET_DIR = "C:\Users\egsdw\IA\PugotiAI\src-tauri\target-fila"; $env:LIBCLANG_PATH = "$env:APPDATA\Python\Python313\site-packages\clang\native"; $cmakeDir = "C:\Program Files (x86)\Microso`  
+**Certo:** `for &mut unit in ch.encode_utf16(&mut buf) { ... }`  
