@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-30 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+31 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -201,6 +201,15 @@ import {createServer} from`
 **Errado:** `Enviar script Unicode pelo pipeline sem definir OutputEncoding.`  
 **Certo:** `$OutputEncoding = [System.Text.UTF8Encoding]::new($false) antes de enviar o script para py -3.`  
 **Conceito:** [G-1ca9](#g-1ca9)
+
+### tauri
+
+#### S-87e5
+
+**Erro:** WebView2 ERR_CONNECTION_REFUSED 127.0.0.1:1420 ao abrir pugotiai.exe compilado com cargo build --release (1x)  
+**Motivo:** cargo build --release --bin pugotiai sem custom-protocol aponta o WebView para devUrl 127.0.0.1:1420  
+**Correção:** Usar npm.cmd run tauri -- build --no-bundle (ou --features tauri/custom-protocol apos npm.cmd run build) para embutir dist/  
+**Certo:** `npm.cmd run tauri -- build --no-bundle`  
 
 ### vite
 
