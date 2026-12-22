@@ -199,7 +199,7 @@ import {createServer} from`
 
 #### S-2654
 
-**Erro:** Svelte SSR via Vite: contexto nulo em push_element ao acessar context.function (1x)  
+**Erro:** Svelte SSR via Vite: contexto nulo em push_element ao acessar context.function (2x)  
 **Motivo:** Carregar render diretamente pelo Node e o componente pelo Vite pode criar duas instâncias do runtime Svelte com contextos separados.  
 **Correção:** Carregue svelte/server e o componente com o mesmo servidor Vite via ssrLoadModule.  
 **Errado:** `import { render } from 'svelte/server' com componente via ssrLoadModule`  
