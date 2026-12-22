@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-27 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+28 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -229,6 +229,19 @@ import {createServer} from`
 **Errado:** `import x from 'y' em arquivo .js CommonJS`  
 **Certo:** `"type": "module" no package.json`  
 **Conceito:** [G-182c](#g-182c)
+
+### powershell
+
+#### L-bec1
+
+**Erro:** Node.js v26.15.0 (1x)  
+**Motivo:** Escape por barra invertida não protege aspas em strings PowerShell.  
+**Correção:** Use here-string de aspas simples para trechos JavaScript contendo aspas.  
+**Errado:** `$d=Join-Path $env:TEMP 'pugotiai-pastas-stage2'; $p=Join-Path $d 'ui-test.mjs'; $s=[IO.File]::ReadAllText($p)
+$s=$s.Replace("conv('d','Outra conversa','a')]", "conv('d','Outra conversa','a'), ...Array`  
+**Certo:** `$trecho = @'
+comando contendo aspas
+'@`  
 
 ### python
 
