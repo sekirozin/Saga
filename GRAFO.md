@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-31 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+32 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -45,6 +45,7 @@ Sintaxe de atribuição/exportação muda por shell
 Biblioteca não instalada para o interpretador em uso
 - **python:** `python3 -m venv /tmp/ambiente; /tmp/ambiente/bin/pip install pacote`
 - ↳ [L-e5cb](#l-e5cb) linguagem/python: ModuleNotFoundError: No module named fitz
+- ↳ [L-3c87](#l-3c87) linguagem/rust: #[implement] da crate windows: could not find windows_core in the list of imported crates
 
 ### G-38e5 · Encadear comandos (o 2º só roda se o 1º der certo)
 
@@ -292,6 +293,15 @@ f`
 **Errado:** `let read = |v| parse(v);`  
 **Certo:** `let read = |v: &Value| parse(v);`  
 **Conceito:** [G-9d52](#g-9d52)
+
+#### L-3c87
+
+**Erro:** #[implement] da crate windows: could not find windows_core in the list of imported crates (1x)  
+**Motivo:** o código gerado pela macro usa ::windows_core:: pelo nome, e a crate só estava como dependência indireta  
+**Correção:** declarar windows-core no Cargo.toml com a mesma versão menor da windows  
+**Errado:** `windows = { version = "0.62", features = [...] }`  
+**Certo:** `windows-core = "0.62" junto com windows = "0.62"`  
+**Conceito:** [G-fbec](#g-fbec)
 
 #### L-9292
 
