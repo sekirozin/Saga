@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-33 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+34 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -235,6 +235,16 @@ import {createServer} from`
 **Conceito:** [G-95b4](#g-95b4)
 
 ## Linguagem
+
+### bash
+
+#### L-2616
+
+**Erro:** comando com dois heredocs ligados por || abriu o Python interativo e travou até o tempo limite (1x)  
+**Motivo:** o corpo do primeiro heredoc ficou vazio e o interpretador entrou em modo interativo, sem fim de entrada  
+**Correção:** gravar o script em arquivo e chamar só py -3, com timeout e </dev/null  
+**Errado:** `python3 - <<'A' || py -3 - <<'B'`  
+**Certo:** `py -3 script.py </dev/null`  
 
 ### javascript
 
