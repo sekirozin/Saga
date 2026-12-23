@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-34 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+36 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -56,6 +56,12 @@ Cada shell tem seu operador de encadeamento condicional
 - **powershell5:** `a; if ($?) { b }`
 - **pwsh7:** `a && b`
 - ↳ [S-ae51](#s-ae51) sistema/powershell: The token '&&' is not a valid statement separator in this version
+
+### G-8734 · Encaminhar a saída de uma estrutura de controle para um pipeline
+
+Algumas linguagens e shells distinguem instruções de controle de expressões válidas como entrada de pipeline
+- **powershell:** `$rows = foreach ($x in $items) { $x }; $rows | Format-List`
+- ↳ [S-b9e3](#s-b9e3) sistema/powershell: EmptyPipeElement: Um elemento pipe vazio não é permitido
 
 ### G-95b4 · Expansão e divisão de palavras de variáveis
 
@@ -193,6 +199,15 @@ import {createServer} from`
 **Errado:** `a && b`  
 **Certo:** `a; if ($?) { b }`  
 **Conceito:** [G-38e5](#g-38e5)
+
+#### S-b9e3
+
+**Erro:** EmptyPipeElement: Um elemento pipe vazio não é permitido (1x)  
+**Motivo:** foreach (...) { ... } é uma instrução de controle do PowerShell; seu bloco não pode ser seguido diretamente pelo operador de pipeline.  
+**Correção:** Atribuir a saída de foreach a uma variável e enviar essa variável ao pipeline em outro comando, ou usar ForEach-Object no pipeline.  
+**Errado:** `foreach ($x in $items) { $x } | Format-List`  
+**Certo:** `$rows = foreach ($x in $items) { $x }; $rows | Format-List`  
+**Conceito:** [G-8734](#g-8734)
 
 #### S-f790
 
