@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-32 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+33 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -261,6 +261,15 @@ comando contendo aspas
 '@`  
 
 ### python
+
+#### L-7aea
+
+**Erro:** cmp: /tmp/tmp.oMoCNtcOPq/antes-rastreio.png: No such file or directory (1x)  
+**Motivo:** Operador % de formatação em texto com JS que contém % literal  
+**Correção:** Usar replace com marcador em vez de %  
+**Errado:** `cd ~/IA/Aimtrainer; T=$(mktemp -d); echo $T; mkdir $T/antes $T/depois; git archive HEAD | tar -x -C $T/antes; cp -r index.html estilo.css js $T/depois
+for v in antes depois; do for m in gridshot gridf`  
+**Certo:** `texto.replace('MODO', m)`  
 
 #### L-e5cb
 
