@@ -371,6 +371,14 @@ def cmd_stats(_a):
 
 
 # ---------------------------------------------------------------- GRAFO.md e git
+def codigo_markdown(texto):
+    """Mantenha crases de exemplos de shell e JavaScript dentro do código."""
+    if "`" not in texto:
+        return f"`{texto}`"
+    cerca = "`" * (1 + max(map(len, re.findall(r"`+", texto))))
+    return f"{cerca} {texto} {cerca}"
+
+
 def gerar_grafo(nos):
     lin = ["# Grafo da Saga", "", "Gerado por `saga.py grafo` — não editar à mão.", "",
            f"{len(nos)} nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.", ""]
@@ -384,7 +392,7 @@ def gerar_grafo(nos):
         if g.get("motivo"):
             lin.append(f"{g['motivo']}")
         for k, v in sorted(g.get("equivalentes", {}).items()):
-            lin.append(f"- **{k}:** `{v}`")
+            lin.append(f"- **{k}:** {codigo_markdown(v)}")
         for f in sorted(filhos.get(g["id"], []), key=lambda n: (n["escopo"], n.get("alvo"), n["id"])):
             lin.append(f"- ↳ [{f['id']}](#{f['id'].lower()}) {f['escopo']}/{f.get('alvo')}: {f['erro']}")
     for esc in ("sistema", "linguagem"):
@@ -399,9 +407,9 @@ def gerar_grafo(nos):
                 if n.get("correcao"):
                     lin.append(f"- **Correção:** {n['correcao']}")
                 if n.get("errado"):
-                    lin.append(f"- **Errado:** `{n['errado']}`")
+                    lin.append(f"- **Errado:** {codigo_markdown(n['errado'])}")
                 if n.get("certo"):
-                    lin.append(f"- **Certo:** `{n['certo']}`")
+                    lin.append(f"- **Certo:** {codigo_markdown(n['certo'])}")
                 if n.get("liga"):
                     lin.append("- **Conceito:** " + ", ".join(f"[{i}](#{i.lower()})" for i in n["liga"]))
     (RAIZ / "GRAFO.md").write_text("\n".join(lin) + "\n", encoding="utf-8")

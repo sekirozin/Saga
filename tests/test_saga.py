@@ -90,11 +90,13 @@ class TestRegistro(Base):
     def test_grafo_md(self):
         gid = self.geral()
         self.ps(gid)
+        self.saga("editar", "--local", gid, "equivalentes", "js=String.raw`texto`")
         self.saga("grafo")
         md = (self.home / "GRAFO.md").read_text()
         self.assertIn(gid, md)
         self.assertIn(f"### {gid}\n", md)
         self.assertIn(f"[{gid}](#{gid.lower()})", md)
+        self.assertIn("`` String.raw`texto` ``", md)
         self.assertIn("### powershell", md)
 
 

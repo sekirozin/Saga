@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-41 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+42 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -15,6 +15,7 @@ Cada shell/linguagem tem regra própria para aspas dentro de aspas
 - **cmd:** `^ escapa; "" dentro de aspas`
 - **powershell:** `'' dentro de aspas simples; crase escapa em aspas duplas`
 - **python:** `use aspas diferentes da externa`
+- ↳ [L-083d](#l-083d) linguagem/javascript: Crase interna encerra o template de String.raw antes do caminho
 - ↳ [L-bec1](#l-bec1) linguagem/powershell: PowerShell interpreta aspas duplas precedidas de barra invertida no JavaScript embutido
 - ↳ [L-fbbf](#l-fbbf) linguagem/python: SyntaxError: f-string: expecting '}' (aspas iguais dentro da f-string)
 
@@ -338,6 +339,15 @@ A inferência pode manter um empréstimo por mais tempo que uma chamada.
 - **Conceito:** [G-5d08](#g-5d08)
 
 ### javascript
+
+#### L-083d
+
+- **Erro:** Crase interna encerra o template de String.raw antes do caminho (1x)
+- **Motivo:** Uma crase de Markdown dentro do literal encerra o template JavaScript antes do conteúdo seguinte.
+- **Correção:** Monte o texto com aspas simples e insira-o por interpolação no template.
+- **Errado:** `` String.raw`Veja `~/pasta` aqui` ``
+- **Certo:** `` const trecho = '`~/pasta`'; String.raw`Veja ${trecho} aqui` ``
+- **Conceito:** [G-4d70](#g-4d70)
 
 #### L-3890
 
