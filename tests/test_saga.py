@@ -93,6 +93,8 @@ class TestRegistro(Base):
         self.saga("grafo")
         md = (self.home / "GRAFO.md").read_text()
         self.assertIn(gid, md)
+        self.assertIn(f"### {gid}\n", md)
+        self.assertIn(f"[{gid}](#{gid.lower()})", md)
         self.assertIn("### powershell", md)
 
 
@@ -126,6 +128,20 @@ class TestBuscaEHooks(Base):
         n = next(iter(self.nos().values()))
         self.assertEqual(n["erro"], "foo: unknown option --bar")
         self.assertEqual(n["errado"], "foo --bar")
+
+    def test_ultimo_prefere_diagnostico_a_sintoma_e_rodape(self):
+        for erro, esperado in (
+            ("TypeError: not enough arguments for format string\ncmp: antes.png: No such file or directory",
+             "TypeError: not enough arguments for format string"),
+            ("SyntaxError: Unexpected token\n    at node:vm:1:5\nNode.js v26.15.0",
+             "SyntaxError: Unexpected token"),
+            ("error[E0308]: mismatched types\n  --> src/main.rs:8:5\nerror: could not compile lib due to 1 previous error",
+             "error[E0308]: mismatched types"),
+        ):
+            ev = {"tool_name": "Bash", "error": erro}
+            self.saga("hook", "falha", entrada=json.dumps(ev))
+            self.saga("registrar", "--local", "--ultimo", "--escopo", "linguagem", "--alvo", "teste")
+            self.assertIn(esperado, [n["erro"] for n in self.nos().values()])
 
     def test_hook_ignora_ruido(self):
         for erro in ("Exit code 1", "Exit code 1\n3 tests failed: expected 2 got 3 in regra de negocio"[:11]):
@@ -226,6 +242,48 @@ class TestBuscaEHooks(Base):
         ev = {"tool_name": "Bash", "tool_input": {"command": "sed -n '1,20p' arquivo.py"},
               "tool_response": "    regex = r\"foo: command not found\"\n    self.assertEqual(error, \"foo: unknown option\")"}
         self.assertEqual(self.saga("hook", "falha", "--agente", "codex", entrada=json.dumps(ev)), "")
+
+    def test_codex_confere_status_da_propria_chamada(self):
+        transcript = self.home / "turno.jsonl"
+        def execucao(chave, status):
+            return json.dumps({"type": "event_msg", "payload": {"type": "item_completed", "turn_id": "t",
+                              "item": {"type": "CommandExecution", "id": chave, "exit_code": status}}})
+
+        transcript.write_text(execucao("ok", 0) + "\n" + execucao("falha", 1))
+        ev = {"tool_name": "Bash", "tool_input": {"command": "python exemplo.py"},
+              "transcript_path": str(transcript), "turn_id": "t", "tool_use_id": "ok",
+              "tool_response": "NameError: exemplo"}
+        self.assertEqual(self.saga("hook", "falha", "--agente", "codex", entrada=json.dumps(ev)), "")
+        self.assertFalse((self.home / "estado/ultimo.json").exists())
+        ev["tool_use_id"] = "falha"
+        self.assertIn("erro novo", self.saga("hook", "falha", "--agente", "codex", entrada=json.dumps(ev)))
+
+    def test_saida_saga_nao_e_falha_mesmo_com_pipe_interrompido(self):
+        cmd = 'py -3 "C:/IA/Saga/saga.py" mostrar L-7aea | Select-Object -First 1'
+        linha = "[L-7aea] linguagem/python · 1x — cmp: antes.png: No such file or directory"
+        ev = {"tool_name": "Bash", "tool_input": {"command": cmd}, "tool_response": linha}
+        self.assertEqual(self.saga("hook", "falha", "--agente", "codex", entrada=json.dumps(ev)), "")
+        saida = {"exit_code": 1, "output": linha}
+        ev["tool_response"] = saida
+        self.assertEqual(self.saga("hook", "falha", "--agente", "codex", entrada=json.dumps(ev)), "")
+        transcript = self.home / "turno.jsonl"
+        item = {"type": "CommandExecution", "command": ["powershell", "-Command", cmd],
+                "exit_code": 1, "aggregated_output": linha}
+        transcript.write_text(json.dumps({"type": "event_msg", "payload": {"type": "item_completed",
+                              "turn_id": "t", "item": item}}))
+        stop = {"turn_id": "t", "transcript_path": str(transcript)}
+        self.assertEqual(json.loads(self.saga("hook", "finalizacao", "--agente", "codex", entrada=json.dumps(stop))), {})
+        self.assertFalse((self.home / "estado/ultimo.json").exists())
+        saida["output"] = linha + "\nModuleNotFoundError: No module named 'xyz'"
+        self.assertIn("erro novo", self.saga("hook", "falha", "--agente", "codex", entrada=json.dumps(ev)))
+
+    def test_codex_sucesso_explicito_e_comando_citando_erro(self):
+        self.ps(self.geral())
+        ev = {"tool_name": "Bash", "tool_input": {"command": "echo The token '&&' is not a valid statement separator"}}
+        for saida in ("Exit code: 0\nOutput:\nNameError: exemplo", {"exit_code": "0", "output": "NameError: exemplo"},
+                      {"exit_code": 1, "output": "Nada encontrado"}):
+            ev["tool_response"] = saida
+            self.assertEqual(self.saga("hook", "falha", "--agente", "codex", entrada=json.dumps(ev)), "")
 
     def test_antigravity_recupera_erro_nativo_uma_vez(self):
         self.saga("registrar", "--local", "--escopo", "sistema", "--alvo", "antigravity",

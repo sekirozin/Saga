@@ -32,9 +32,15 @@ DIAGNOSTICO = re.compile(
     r"[^\n\"'\x60=(){}]+:\s*(?:command not found|not found|no such file|unknown (?:option|command|argument)|"
     r"unrecognized (?:option|argument)|invalid (?:option|argument|syntax)|syntax error|unexpected token)\b|"
     r"\s*The token .+ is not a valid statement separator|\s*ParserError:|\s*panic:|"
+    r"\s*\+\s*CategoryInfo\s*:\s*(?:ParserError|ObjectNotFound|SecurityError)\b|"
     r"[\"“].+ was read as a value of --[\w-]+)", re.I | re.M)
 STATUS_COMANDO = re.compile(
-    r"^(?:Process exited with code|Command exited with code|Exit code)\s+(-?\d+)\b", re.I)
+    r"^(?:Process exited with code|Command exited with code|Exit code):?\s+(-?\d+)\b", re.I)
+LINHA_SAGA = re.compile(
+    r"^(?:\[[GSL]-[0-9a-f]+\] (?:geral|sistema|linguagem)/|"
+    r"  (?:motivo:|correção:|equivalentes:|✗ |↳ |← |\d+x [GSL]-)|"
+    r"(?:incompleto|duplicata\?) [GSL]-|saga: (?:\d+ nós|novo |reforçado )|"
+    r"Saga — erro |[0-9a-f]+ (?:\S+ )?saga: )", re.M)
 DIAGNOSTICO_EDICAO = re.compile(
     r"^\s*(?:error\b|failed\b|apply_patch verification failed\b|invalid patch\b|"
     r"target content not found\b|string to replace not found\b|old_string .+not found\b|"
@@ -186,6 +192,19 @@ def ler_ultimo():
     return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
 
 
+def diagnostico_principal(erro):
+    """Prefere a causa a rodapés de versão, resumos do compilador e falhas em cascata."""
+    linhas = [l.strip() for l in erro.splitlines() if l.strip()]
+    for linha in linhas:
+        if re.match(r"(?:[\w.]+(?:Error|Exception):|error\[E\d+\]:|error [A-Z]+\d+:|panic:)", linha, re.I):
+            return linha[:160]
+    for linha in linhas:
+        if DIAGNOSTICO.match(linha) and not linha.startswith(("Traceback ", "error: could not compile ")):
+            return linha[:160]
+    return next((l[:160] for l in reversed(linhas) if not re.match(
+        r"^(?:Node\.js v[\d.]+$|error: could not compile |at |FAILED \()", l)), "")
+
+
 def similar(a, b):
     ta, tb = tokens(a), tokens(b)
     return len(ta & tb) / max(1, len(ta | tb))
@@ -198,7 +217,7 @@ def cmd_registrar(a):
     if esc != "geral" and not alvo:
         raise SystemExit("sistema/linguagem exigem --alvo (ex.: powershell, bash, python)")
     ult = ler_ultimo() if a.ultimo else {}
-    erro = a.erro or (ult.get("erro", "").splitlines() or [""])[-1][:160]
+    erro = a.erro or ult.get("diagnostico") or diagnostico_principal(ult.get("erro", ""))
     if not erro:
         raise SystemExit("faltou --erro")
     for lid in a.liga or []:
@@ -361,7 +380,7 @@ def gerar_grafo(nos):
             filhos.setdefault(g, []).append(n)
     lin.append("## Geral")
     for g in sorted((n for n in nos.values() if n["escopo"] == "geral"), key=lambda n: n["erro"].lower()):
-        lin += ["", f"### {g['id']} · {g['erro']}", ""]
+        lin += ["", f"### {g['id']}", "", f"**{g['erro']}**", ""]
         if g.get("motivo"):
             lin.append(f"{g['motivo']}")
         for k, v in sorted(g.get("equivalentes", {}).items()):
@@ -374,17 +393,17 @@ def gerar_grafo(nos):
             lin += ["", f"### {alvo}"]
             for n in sorted((n for n in nos.values() if n["escopo"] == esc and n.get("alvo") == alvo),
                             key=lambda n: -n.get("vezes", 1)):
-                lin += ["", f"#### {n['id']}", "", f"**Erro:** {n['erro']} ({n.get('vezes', 1)}x)  "]
+                lin += ["", f"#### {n['id']}", "", f"- **Erro:** {n['erro']} ({n.get('vezes', 1)}x)"]
                 if n.get("motivo"):
-                    lin.append(f"**Motivo:** {n['motivo']}  ")
+                    lin.append(f"- **Motivo:** {n['motivo']}")
                 if n.get("correcao"):
-                    lin.append(f"**Correção:** {n['correcao']}  ")
+                    lin.append(f"- **Correção:** {n['correcao']}")
                 if n.get("errado"):
-                    lin.append(f"**Errado:** `{n['errado']}`  ")
+                    lin.append(f"- **Errado:** `{n['errado']}`")
                 if n.get("certo"):
-                    lin.append(f"**Certo:** `{n['certo']}`  ")
+                    lin.append(f"- **Certo:** `{n['certo']}`")
                 if n.get("liga"):
-                    lin.append("**Conceito:** " + ", ".join(f"[{i}](#{i.lower()})" for i in n["liga"]))
+                    lin.append("- **Conceito:** " + ", ".join(f"[{i}](#{i.lower()})" for i in n["liga"]))
     (RAIZ / "GRAFO.md").write_text("\n".join(lin) + "\n", encoding="utf-8")
 
 
@@ -435,6 +454,12 @@ def hook_falha(dados):
     comando = str((dados.get("tool_input") or {}).get("command") or "")
     ferramenta = dados.get("tool_name") or "Bash"
     edicao = ferramenta.lower() in FERRAMENTAS_EDICAO
+    if not edicao and LINHA_SAGA.search(erro):
+        # Um consumidor como Select-Object -First pode encerrar o pipe com código 1.
+        # Preserve outros diagnósticos, inclusive se o próprio script falhou.
+        erro = "\n".join(l for l in erro.splitlines() if not LINHA_SAGA.match(l)).strip()
+        if not erro or not DIAGNOSTICO.search(erro):
+            return None
     if edicao:
         # Target/Replacement e conteúdo de arquivos podem ser extensos ou privados.
         # Aprendemos o diagnóstico e o nome da ferramenta, sem copiar os argumentos.
@@ -445,7 +470,8 @@ def hook_falha(dados):
                     linhas[0] if linhas else "")[:400]
     alvos = detectar_alvos(comando, ferramenta)
     nos = carregar()
-    hits = buscar(erro + "\n" + comando, alvos, 2, nos=nos)
+    # O comando identifica o ambiente, mas pode conter o exemplo que se está pesquisando.
+    hits = buscar(erro, alvos, 2, nos=nos)
     if hits:
         # A correção específica já inclui a referência ao conceito geral.
         ligados = {lid for n in hits if n.get("correcao") for lid in n.get("liga", [])}
@@ -455,7 +481,8 @@ def hook_falha(dados):
         return None
     ESTADO.mkdir(parents=True, exist_ok=True)
     (ESTADO / "ultimo.json").write_text(json.dumps(
-        {"erro": erro[-800:], "comando": comando[:400], "alvos": sorted(alvos)}, ensure_ascii=False), encoding="utf-8")
+        {"erro": erro[-800:], "diagnostico": diagnostico_principal(erro),
+         "comando": comando[:400], "alvos": sorted(alvos)}, ensure_ascii=False), encoding="utf-8")
     return ("Saga — erro novo. Se for de ferramenta, gramática, semântica ou comando (não de lógica do projeto), depois de corrigir "
             "registre: `python3 ~/IA/Saga/saga.py registrar --ultimo --escopo sistema|linguagem --alvo <x> "
             "--motivo '...' --correcao '...' --certo '...' [--sinal 'regex'] [--liga G-id]`.")
@@ -486,7 +513,7 @@ def erro_saida(saida, ferramenta="Bash"):
         erro = saida.get("error")
         texto = str(saida.get("output") or saida.get("stderr") or (erro if isinstance(erro, str) else "") or "")
         if status is not None:
-            return texto if status != 0 else ""
+            return "" if status in (0, "0") else texto
         if isinstance(erro, str) and erro:
             return erro
         saida = texto
@@ -534,6 +561,32 @@ def ler_final_transcript(caminho):
         except (ValueError, UnicodeError):
             continue
     return registros
+
+
+def erro_codex(dados):
+    ferramenta = dados.get("tool_name") or "Bash"
+    resposta = dados.get("tool_response")
+    erro = erro_saida(resposta, ferramenta)
+    chamada = dados.get("tool_use_id")
+    if not erro or not chamada or ferramenta.lower() in FERRAMENTAS_EDICAO:
+        return erro
+    if isinstance(resposta, dict) and resposta.get("exit_code") is not None:
+        return erro
+    # Em modo de código, Bash pode fornecer só o texto. Confirme o status
+    # pelo id da ferramenta, mesmo quando há vários comandos em paralelo.
+    try:
+        registros = ler_final_transcript(dados.get("transcript_path"))
+    except OSError:
+        # Histórico indisponível: ainda vale o diagnóstico do PostToolUse.
+        return erro
+    for registro in reversed(registros):
+        p = registro.get("payload") or {}
+        if p.get("type") != "item_completed" or p.get("turn_id") != dados.get("turn_id"):
+            continue
+        item = p.get("item") or {}
+        if item.get("type") == "CommandExecution" and item.get("id") == chamada:
+            return "" if item.get("exit_code") in (0, "0") else erro
+    return erro
 
 
 def erros_edicao_antigravity(dados):
@@ -677,7 +730,7 @@ def cmd_hook(evento, agente):
         if agente == "antigravity":
             dados = adaptar_antigravity(dados)
         elif agente == "codex" and evento == "falha":
-            dados["error"] = erro_saida(dados.get("tool_response"), dados.get("tool_name") or "Bash")
+            dados["error"] = erro_codex(dados)
         if agente == "codex" and os.name == "nt" and dados.get("tool_name") == "Bash":
             dados["tool_name"] = "PowerShell"
         if evento == "falha":
@@ -837,7 +890,7 @@ def main(argv=None):
     r = sp.add_parser("registrar", help="registra (ou reforça) um erro aprendido")
     r.add_argument("--escopo", required=True, choices=list(ESCOPOS))
     r.add_argument("--alvo", help="powershell, bash, cmd, ssh, vscode, python, rust... (geral = *)")
-    r.add_argument("--erro", help="mensagem/resumo do erro (padrão com --ultimo: última linha do erro)")
+    r.add_argument("--erro", help="mensagem/resumo do erro (padrão com --ultimo: diagnóstico principal)")
     r.add_argument("--motivo")
     r.add_argument("--correcao")
     r.add_argument("--errado")
