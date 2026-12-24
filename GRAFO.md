@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-50 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+51 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -125,6 +125,14 @@ O nome do executável muda por SO e ambiente
 - **venv:** `.venv/bin/python | .venv\Scripts\python.exe`
 - **windows:** `py -3`
 - ↳ [S-61c0](#s-61c0) sistema/powershell: python3 não é reconhecido / abre a Microsoft Store (exit 9009)
+
+### G-aae3
+
+**JSONDecodeError ao ler stdout de CLI com cores ANSI**
+
+a CLI colore o JSON quando CLICOLOR_FORCE ou TTY forcam cor
+- **powershell:** `gh --json com CLICOLOR_FORCE removido`
+- **python:** `subprocess capture_output + json.loads`
 
 ### G-0210
 
