@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-47 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+48 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -142,6 +142,12 @@ Uma referência mutável e uma referência compartilhada exigem padrões de aces
 - **cpp:** `const auto& para leitura e auto& para modificar elementos mutáveis`
 - **rust:** `iter() produz &T e iter_mut() produz &mut T`
 - ↳ [L-9292](#l-9292) linguagem/rust: Rust E0308 ao iterar o resultado de char::encode_utf16 com padrão &unit
+
+### G-67b8
+
+**Normalizar caminhos absolutos para a sintaxe do programa nativo que vai consumi-los**
+
+- **powershell:** `(Get-Item -LiteralPath $arquivo).FullName`
 
 ### G-45d1
 
