@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-43 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+44 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -313,6 +313,16 @@ A inferência pode manter um empréstimo por mais tempo que uma chamada.
 - **Errado:** `import { render } from 'svelte/server' com componente via ssrLoadModule`
 - **Certo:** `const { render } = await server.ssrLoadModule('svelte/server')`
 - **Conceito:** [G-182c](#g-182c)
+
+### zimaos
+
+#### S-c13c
+
+- **Erro:** Inodes: Total: 156114944  Free: 155544596 (1x)
+- **Motivo:** No stat, -f nao recebe formato: %T foi lido como arquivo
+- **Correção:** Passar o formato com -c
+- **Errado:** `ssh pugotilab 'cd /; P=/DATA/AppData/pugoti-backup/relatorios; date; sudo -n cat $P/20261217-0537-resumo.txt; echo "== dif media 17"; sudo -n cat $P/20261217-0537-dif-Media-falta-no-drive.txt $P/20261`
+- **Certo:** `stat -f -c %T /DATA/Storage`
 
 ### zsh
 
