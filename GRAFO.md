@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-42 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+43 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -422,6 +422,14 @@ f`
 - **Errado:** `windows = { version = "0.62", features = [...] }`
 - **Certo:** `windows-core = "0.62" junto com windows = "0.62"`
 - **Conceito:** [G-fbec](#g-fbec)
+
+#### L-4e57
+
+- **Erro:** tokio select!: prazo com sleep() dentro do laço nunca vence quando outra ramificação dispara antes (1x)
+- **Motivo:** cada volta do laço cria um sleep novo; um processo filho que escreve sem parar reinicia o prazo e prende o laço
+- **Correção:** criar o sleep fora do laço, com tokio::pin!, e usar reset() no evento que inicia o prazo
+- **Errado:** `loop { select! { _ = lines.next() => {} _ = sleep(D) => break } }`
+- **Certo:** `let t = sleep(D); pin!(t); loop { select! { _ = lines.next() => {} _ = &mut t => break } }`
 
 #### L-9292
 
