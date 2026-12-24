@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-45 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+46 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -25,6 +25,7 @@ Cada shell/linguagem tem regra própria para aspas dentro de aspas
 
 Host e contêiner podem enxergar o mesmo volume em pontos de montagem diferentes.
 - **docker:** `docker inspect e docker exec`
+- ↳ [S-3081](#s-3081) sistema/docker: sha256sum: No such file or directory ao usar no host um caminho de montagem do contêiner
 
 ### G-1ca9
 
@@ -222,6 +223,17 @@ A inferência pode manter um empréstimo por mais tempo que uma chamada.
 - **Errado:** `Patch com linhas antigas que já mudaram`
 - **Certo:** `Patch elaborado com o texto e contexto atuais`
 - **Conceito:** [G-8b0c](#g-8b0c)
+
+### docker
+
+#### S-3081
+
+- **Erro:** sha256sum: No such file or directory ao usar no host um caminho de montagem do contêiner (1x)
+- **Motivo:** A gravação rodou via docker exec, mas o checksum seguinte rodou no host com a variável que continha o caminho interno do contêiner.
+- **Correção:** Confira .Mounts em docker inspect. Rode a verificação interna via docker exec ou use no host o caminho correspondente em Source.
+- **Errado:** `sha256sum /container/mount/file`
+- **Certo:** `docker exec app sha256sum /container/mount/file`
+- **Conceito:** [G-9e3b](#g-9e3b)
 
 ### fish
 
