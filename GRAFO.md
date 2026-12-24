@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-51 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+52 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -133,6 +133,7 @@ O nome do executável muda por SO e ambiente
 a CLI colore o JSON quando CLICOLOR_FORCE ou TTY forcam cor
 - **powershell:** `gh --json com CLICOLOR_FORCE removido`
 - **python:** `subprocess capture_output + json.loads`
+- ↳ [L-3325](#l-3325) linguagem/python: json.loads falha no stdout do gh com JSONDecodeError Expecting value
 
 ### G-0210
 
@@ -452,6 +453,15 @@ console.log("texto")
 - **Conceito:** [G-4d70](#g-4d70)
 
 ### python
+
+#### L-3325
+
+- **Erro:** json.loads falha no stdout do gh com JSONDecodeError Expecting value (1x)
+- **Motivo:** CLICOLOR_FORCE=1 faz o gh emitir ANSI mesmo com capture_output
+- **Correção:** tirar CLICOLOR_FORCE do ambiente antes de capturar gh --json
+- **Errado:** `json.loads(subprocess.run(['gh','--json',...], capture_output=True).stdout)`
+- **Certo:** `sem CLICOLOR_FORCE; depois json.loads`
+- **Conceito:** [G-aae3](#g-aae3)
 
 #### L-7aea
 
