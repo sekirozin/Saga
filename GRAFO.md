@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-46 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+47 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -245,6 +245,20 @@ A inferência pode manter um empréstimo por mais tempo que uma chamada.
 - **Errado:** `VAR=valor`
 - **Certo:** `set -gx VAR valor`
 - **Conceito:** [G-e5ec](#g-e5ec)
+
+### git
+
+#### S-7120
+
+- **Erro:** error: pathspec 'notas/skydive-analise-20261224.md' did not match any file(s) known to git (1x)
+- **Motivo:** git commit -- caminho falha com pathspec em arquivo ainda nao rastreado (handoff.py do Camus nao adiciona notas/)
+- **Correção:** Rodar git add no arquivo antes do commit e conferir com git ls-tree origin/main
+- **Errado:** `git pull --ff-only -q; py -3 -I - <<'EOF'
+p='notas/skydive-analise-20261224.md'
+s=open(p,encoding='utf-8',newline='').read()
+assert 'Não testado.' in s
+open(p,'w',encoding='utf-8',newline='').write(s.`
+- **Certo:** `git add notas/x.md && git commit -m msg -- notas/x.md && git push`
 
 ### powershell
 
