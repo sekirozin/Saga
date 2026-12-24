@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-44 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+45 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -18,6 +18,13 @@ Cada shell/linguagem tem regra própria para aspas dentro de aspas
 - ↳ [L-083d](#l-083d) linguagem/javascript: Crase interna encerra o template de String.raw antes do caminho
 - ↳ [L-bec1](#l-bec1) linguagem/powershell: PowerShell interpreta aspas duplas precedidas de barra invertida no JavaScript embutido
 - ↳ [L-fbbf](#l-fbbf) linguagem/python: SyntaxError: f-string: expecting '}' (aspas iguais dentro da f-string)
+
+### G-9e3b
+
+**Caminho absoluto pertence ao ambiente de execução do comando**
+
+Host e contêiner podem enxergar o mesmo volume em pontos de montagem diferentes.
+- **docker:** `docker inspect e docker exec`
 
 ### G-1ca9
 
