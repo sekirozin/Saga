@@ -456,7 +456,7 @@ console.log("texto")
 
 #### L-3325
 
-- **Erro:** json.loads falha no stdout do gh com JSONDecodeError Expecting value (1x)
+- **Erro:** json.loads falha no stdout do gh com JSONDecodeError Expecting value (2x)
 - **Motivo:** CLICOLOR_FORCE=1 faz o gh emitir ANSI mesmo com capture_output
 - **Correção:** tirar CLICOLOR_FORCE do ambiente antes de capturar gh --json
 - **Errado:** `json.loads(subprocess.run(['gh','--json',...], capture_output=True).stdout)`
