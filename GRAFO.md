@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-52 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+53 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -276,6 +276,19 @@ s=open(p,encoding='utf-8',newline='').read()
 assert 'Não testado.' in s
 open(p,'w',encoding='utf-8',newline='').write(s.`
 - **Certo:** `git add notas/x.md && git commit -m msg -- notas/x.md && git push`
+
+### git-bash
+
+#### S-7597
+
+- **Erro:** ls: cannot access 'C:\Users\egsdw\AppData\Local\Temp/antes-*': No such file or directory (1x)
+- **Motivo:** glob não casa quando $TEMP vem com barras invertidas do Windows
+- **Correção:** converter com cygpath -u ou usar /c/Users/...
+- **Errado:** `cd ~/IA/Kraken; npm run build 2>&1 | tail -3; sed -n 120,230p tests/e2e/harness.mjs; cat > "$TEMP/icones.mjs" <<'E'
+import { pathToFileURL } from 'node:url';
+import { writeFileSync } from 'node:fs';
+c`
+- **Certo:** `ls "$(cygpath -u "$TEMP")"/antes-*`
 
 ### powershell
 
