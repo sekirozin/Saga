@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-48 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+49 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -148,6 +148,7 @@ Uma referência mutável e uma referência compartilhada exigem padrões de aces
 **Normalizar caminhos absolutos para a sintaxe do programa nativo que vai consumi-los**
 
 - **powershell:** `(Get-Item -LiteralPath $arquivo).FullName`
+- ↳ [S-afc1](#s-afc1) sistema/powershell: CS1504: csc.exe abre o arquivo de origem em outro caminho quando o argumento tem separadores mistos
 
 ### G-45d1
 
@@ -312,6 +313,19 @@ open(p,'w',encoding='utf-8',newline='').write(s.`
 - **Errado:** `a && b`
 - **Certo:** `a; if ($?) { b }`
 - **Conceito:** [G-38e5](#g-38e5)
+
+#### S-afc1
+
+- **Erro:** CS1504: csc.exe abre o arquivo de origem em outro caminho quando o argumento tem separadores mistos (1x)
+- **Motivo:** O csc.exe do .NET Framework recebeu um caminho com barras de estilos diferentes.
+- **Correção:** Obtenha o caminho absoluto nativo via Get-Item -LiteralPath e passe FullName ao compilador.
+- **Errado:** `$env:PUGOTI_REVIEW_PATH = Join-Path $env:TEMP 'pugotiai-tarefas-20261224'
+@'
+import ctypes, os, pathlib, subprocess
+from ctypes import wintypes
+source = pathlib.Path("IA/Testes/joyspeek-rapido-2026122`
+- **Certo:** `$origem = (Get-Item -LiteralPath $arquivo).FullName; & $csc /nologo $origem`
+- **Conceito:** [G-67b8](#g-67b8)
 
 #### S-b9e3
 
