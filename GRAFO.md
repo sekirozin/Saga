@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-49 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+50 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -175,6 +175,7 @@ Cada redirecionamento pertence a um comando. Escolher o programa antes de fornec
 O shell escolhe entre scripts e executáveis conforme suas regras de resolução. Especificar o nome completo seleciona a variante adequada.
 - **bash:** `type -a nome e caminho explícito do executável`
 - **powershell:** `Get-Command npm -All e execução explícita de npm.cmd`
+- ↳ [S-3f1b](#s-3f1b) sistema/powershell: PSSecurityException ao carregar o roteiro de bancada .ps1
 - ↳ [S-7e57](#s-7e57) sistema/powershell: PowerShell bloqueia npm.ps1 pela política de execução de scripts
 
 ### G-182c
@@ -268,6 +269,14 @@ open(p,'w',encoding='utf-8',newline='').write(s.`
 - **Certo:** `git add notas/x.md && git commit -m msg -- notas/x.md && git push`
 
 ### powershell
+
+#### S-3f1b
+
+- **Erro:** PSSecurityException ao carregar o roteiro de bancada .ps1 (1x)
+- **Motivo:** A política da sessão impede carregar arquivos de script .ps1 nessa máquina.
+- **Correção:** Mantenha a política e use um roteiro Python de teste para iniciar o processo que será observado.
+- **Certo:** `py -3 bancada.py`
+- **Conceito:** [G-6f91](#g-6f91)
 
 #### S-61c0
 
