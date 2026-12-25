@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-53 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+54 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -496,6 +496,14 @@ p=fitz.open('/mnt/pugotilab/Read/RPG/Naruto/Naruto-RPG-Livro.pdf')[46]
 f`
 - **Certo:** `python3 -m venv /tmp/ambiente; /tmp/ambiente/bin/pip install pymupdf`
 - **Conceito:** [G-fbec](#g-fbec)
+
+#### L-fa11
+
+- **Erro:** Deadlock de pipe no Windows em subprocess dentro de Native Messaging (1x)
+- **Motivo:** Sem stdin=subprocess.DEVNULL, o subprocesso filho (ex.: yt-dlp/deno) herda o stdin do processo pai enquanto a thread principal esta bloqueada em sys.stdin.buffer.read(4), causando travamento indefinido em pipes anonimos no Windows.
+- **Correção:** Sempre passar stdin=subprocess.DEVNULL em subprocess.run/Popen dentro de hosts Native Messaging ou processos que leem stdin em outra thread.
+- **Errado:** `subprocess.run(cmd, capture_output=True)`
+- **Certo:** `subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True)`
 
 #### L-fbbf
 
