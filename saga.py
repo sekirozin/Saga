@@ -718,6 +718,73 @@ def recuperar_falhas_codex(dados):
     return {"decision": "block", "reason": "\n\n".join(msgs) + "\nConsulte a Saga e considere a correção conforme o pedido atual."}
 
 
+def _texto_erro_claude(registro, bloco):
+    for bruto in (registro.get("toolUseResult"), registro.get("tool_use_result"), bloco.get("content")):
+        texto = ("\n".join(x.get("text", "") for x in bruto if isinstance(x, dict))
+                 if isinstance(bruto, list) else bruto if isinstance(bruto, str) else "").strip()
+        if texto:
+            return re.sub(r"</?tool_use_error>", "", texto).strip()
+    return ""
+
+
+def recuperar_falhas_claude(dados):
+    """Recupera erros de edição do Claude Code (validação de Edit não dispara PostToolUseFailure)."""
+    if dados.get("stop_hook_active"):
+        return {}
+    registros = ler_final_transcript(dados.get("transcript_path"))
+    chamadas, falha, avisos = {}, None, []
+    for indice, registro in enumerate(registros):
+        if registro.get("isSidechain"):
+            continue
+        tipo = registro.get("type")
+        conteudo = (registro.get("message") or {}).get("content")
+        if tipo == "user" and not registro.get("isMeta"):
+            if isinstance(conteudo, str):
+                if "Saga — erro" in conteudo:
+                    avisos.append((indice, conteudo))
+                elif not conteudo.startswith("Stop hook feedback:"):
+                    chamadas.clear()
+                    falha = None
+                    avisos.clear()
+            elif isinstance(conteudo, list):
+                tem_resultado = False
+                for bloco in conteudo:
+                    if not isinstance(bloco, dict):
+                        continue
+                    if bloco.get("type") == "tool_result":
+                        tem_resultado = True
+                        tid = bloco.get("tool_use_id")
+                        if tid in chamadas:
+                            if bloco.get("is_error"):
+                                erro = _texto_erro_claude(registro, bloco)
+                                if erro:
+                                    falha = (indice, {"tool_name": chamadas[tid], "error": erro})
+                            else:
+                                falha = None
+                    elif "Saga — erro" in str(bloco.get("text") or ""):
+                        avisos.append((indice, str(bloco.get("text") or "")))
+                if not tem_resultado:
+                    chamadas.clear()
+                    falha = None
+                    avisos.clear()
+        elif tipo == "assistant" and isinstance(conteudo, list):
+            for bloco in conteudo:
+                if isinstance(bloco, dict) and bloco.get("type") == "tool_use":
+                    nome, tid = bloco.get("name") or "", bloco.get("id")
+                    if tid and nome.lower() in FERRAMENTAS_EDICAO:
+                        chamadas[tid] = nome
+        elif tipo in ("attachment", "system"):
+            texto = json.dumps(registro, ensure_ascii=False)
+            if "Saga — erro" in texto:
+                avisos.append((indice, texto))
+    if not falha:
+        return {}
+    txt = hook_falha(falha[1])
+    if not txt or any(i > falha[0] and txt in aviso for i, aviso in avisos):
+        return {}
+    return {"decision": "block", "reason": txt + "\nConsulte a Saga e considere a correção conforme o pedido atual."}
+
+
 def cmd_hook(evento, agente):
     try:
         dados = json.loads(sys.stdin.read() or "{}")
@@ -731,8 +798,10 @@ def cmd_hook(evento, agente):
         if evento == "invocacao" and agente == "antigravity":
             print(json.dumps(recuperar_edicao_antigravity(dados), ensure_ascii=False))
             return
-        if evento == "finalizacao" and agente == "codex":
-            print(json.dumps(recuperar_falhas_codex(dados), ensure_ascii=False))
+        if evento == "finalizacao" and agente in ("claude", "codex"):
+            res = recuperar_falhas_codex(dados) if agente == "codex" else recuperar_falhas_claude(dados)
+            if agente == "codex" or res:
+                print(json.dumps(res, ensure_ascii=False))
             return
         original = dados
         if agente == "antigravity":
@@ -813,7 +882,7 @@ def configurar_hooks(cfg, agente, instalar, quer_previne):
     mudou = []
     eventos = [(evento_falha, "falha", True, matcher_falha),
                ("PreToolUse", "previne", quer_previne, matcher_shell)]
-    if agente == "codex":
+    if agente in ("claude", "codex"):
         eventos.append(("Stop", "finalizacao", True, None))
     for evento, arg, quer, matcher in eventos:
         anteriores = hooks.get(evento, [])

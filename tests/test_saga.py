@@ -386,6 +386,43 @@ class TestBuscaEHooks(Base):
         self.assertNotIn(gid, restantes)
         self.assertIn("Correspondência exata", restantes)
 
+    def test_claude_recupera_falha_edit_no_stop(self):
+        self.saga("registrar", "--local", "--escopo", "geral", "--erro", "Correspondência exata",
+                  "--correcao", "releia o arquivo", "--sinal", "string to replace not found")
+        gid = next(iter(self.nos()))
+        transcript = self.home / "claude.jsonl"
+        registros = [
+            {"type": "user", "message": {"role": "user", "content": "Edite o arquivo"}},
+            {"type": "assistant", "message": {"role": "assistant", "content": [
+                {"type": "tool_use", "id": "t1", "name": "Edit",
+                 "input": {"file_path": "x.txt", "old_string": "CONTEUDO_PRIVADO", "new_string": "abc"}}]}},
+            {"type": "user", "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "t1", "is_error": True,
+                 "content": "<tool_use_error>String to replace not found in file.\nString: CONTEUDO_PRIVADO</tool_use_error>"}]},
+             "toolUseResult": "Error: String to replace not found in file.\nString: CONTEUDO_PRIVADO"},
+        ]
+        transcript.write_text("\n".join(json.dumps(x) for x in registros), encoding="utf-8")
+        ev = {"transcript_path": str(transcript), "stop_hook_active": False}
+        out = json.loads(self.saga("hook", "finalizacao", entrada=json.dumps(ev)))
+        self.assertEqual(out["decision"], "block")
+        self.assertIn(gid, out["reason"])
+        self.assertNotIn("CONTEUDO_PRIVADO", out["reason"])
+        ev["stop_hook_active"] = True
+        self.assertEqual(self.saga("hook", "finalizacao", entrada=json.dumps(ev)).strip(), "")
+        ev["stop_hook_active"] = False
+        registros.extend([
+            {"type": "assistant", "message": {"role": "assistant", "content": [
+                {"type": "tool_use", "id": "t2", "name": "Edit", "input": {"file_path": "x.txt"}}]}},
+            {"type": "user", "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "t2", "is_error": False, "content": "ok"}]}},
+        ])
+        transcript.write_text("\n".join(json.dumps(x) for x in registros), encoding="utf-8")
+        self.assertEqual(self.saga("hook", "finalizacao", entrada=json.dumps(ev)).strip(), "")
+        # Novo turno do usuário limpa falha do turno anterior.
+        registros_turno2 = registros[:3] + [{"type": "user", "message": {"role": "user", "content": "Outra pergunta"}}]
+        transcript.write_text("\n".join(json.dumps(x) for x in registros_turno2), encoding="utf-8")
+        self.assertEqual(self.saga("hook", "finalizacao", entrada=json.dumps(ev)).strip(), "")
+
 
 class TestHooksSettings(Base):
     def settings(self):
@@ -398,6 +435,7 @@ class TestHooksSettings(Base):
         h = self.settings()
         self.assertEqual((self.home / "casa/.claude/skills/saga/SKILL.md").read_text(), "x")
         self.assertIn("PostToolUseFailure", h)
+        self.assertIn("Stop", h)
         self.assertNotIn("PreToolUse", h)
 
     def test_previne_liga_e_arquivar_desliga(self):
