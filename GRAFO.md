@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-54 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+55 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -335,6 +335,16 @@ c`
 - **Errado:** `py -3 ~/projeto/teste.py`
 - **Certo:** `Set-Location $HOME; py -3 projeto/teste.py`
 - **Conceito:** [G-791f](#g-791f)
+
+#### S-a0d5
+
+- **Erro:** + FullyQualifiedErrorId : trecho nao encontrado (1x)
+- **Motivo:** here-string enviada pela ferramenta PowerShell grava LF, nao CRLF; Replace com `r`n nao acha o trecho
+- **Correção:** normalizar para LF antes de comparar e voltar a CRLF ao gravar
+- **Errado:** `` $dir = "$env:LOCALAPPDATA\KrakenInstalacao"; $f = "$dir\instalar-0.10.2.ps1"
+$s = [IO.File]::ReadAllText($f)
+$old1 = "  `$livre = 0`r`n  while (`$livre -lt 6) {"; $new1 = "  do {`r`n  `$livre = 0`r`n  ``
+- **Certo:** `` $s = [IO.File]::ReadAllText($f).Replace("`r`n","`n") ``
 
 #### S-ae51
 
