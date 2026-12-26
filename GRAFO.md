@@ -418,7 +418,7 @@ source = pathlib.Path("IA/Testes/joyspeek-rapido-2026122`
 - **Erro:** couldn't read dist/assets durante tauri::generate_context! (1x)
 - **Motivo:** Outro build Vite limpou dist enquanto o Tauri empacotava
 - **Correção:** Deixar a suíte que gera dist terminar e só então iniciar tauri build
-- **Certo:** `npm run pqa; if (\ -eq 0) { npm run tauri build }`
+- **Certo:** `npm run pqa; if ($LASTEXITCODE -eq 0) { npm run tauri build }`
 - **Conceito:** [G-ce42](#g-ce42)
 
 ### vite
