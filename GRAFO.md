@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-55 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+57 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -18,6 +18,14 @@ Cada shell/linguagem tem regra própria para aspas dentro de aspas
 - ↳ [L-083d](#l-083d) linguagem/javascript: Crase interna encerra o template de String.raw antes do caminho
 - ↳ [L-bec1](#l-bec1) linguagem/powershell: PowerShell interpreta aspas duplas precedidas de barra invertida no JavaScript embutido
 - ↳ [L-fbbf](#l-fbbf) linguagem/python: SyntaxError: f-string: expecting '}' (aspas iguais dentro da f-string)
+
+### G-6b51
+
+**Busca sem correspondência em edição de texto**
+
+A âncora pode divergir do texto recebido
+- **python:** `next(iterador, None)`
+- ↳ [L-a811](#l-a811) linguagem/python: StopIteration ao buscar linha com next sem valor padrão
 
 ### G-9e3b
 
@@ -494,6 +502,15 @@ console.log("texto")
 - **Errado:** `"width: 100%; modo: %s" % modo`
 - **Certo:** `"width: 100%; modo: MODO".replace("MODO", modo)`
 - **Conceito:** [G-1f22](#g-1f22)
+
+#### L-a811
+
+- **Erro:** StopIteration ao buscar linha com next sem valor padrão (1x)
+- **Motivo:** Nenhuma linha correspondeu à âncora literal
+- **Correção:** Usar trecho estável da âncora e verificar o resultado antes de editar
+- **Errado:** `linha = next(l for l in linhas if termo in l)`
+- **Certo:** `linha = next((l for l in linhas if termo in l), None)`
+- **Conceito:** [G-6b51](#g-6b51)
 
 #### L-e5cb
 
