@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-57 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+58 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -83,6 +83,13 @@ Biblioteca não instalada para o interpretador em uso
 - **python:** `python3 -m venv /tmp/ambiente; /tmp/ambiente/bin/pip install pacote`
 - ↳ [L-e5cb](#l-e5cb) linguagem/python: ModuleNotFoundError: No module named fitz
 - ↳ [L-3c87](#l-3c87) linguagem/rust: #[implement] da crate windows: could not find windows_core in the list of imported crates
+
+### G-ce42
+
+**Dois processos alteram a mesma pasta de saída durante a compilação**
+
+Um processo remove artefatos que o outro ainda lê
+- **tauri:** `aguardar o build Vite antes de empacotar`
 
 ### G-38e5
 
