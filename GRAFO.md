@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-58 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+59 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -90,6 +90,7 @@ Biblioteca não instalada para o interpretador em uso
 
 Um processo remove artefatos que o outro ainda lê
 - **tauri:** `aguardar o build Vite antes de empacotar`
+- ↳ [S-c655](#s-c655) sistema/tauri: couldn't read dist/assets durante tauri::generate_context!
 
 ### G-38e5
 
@@ -411,6 +412,14 @@ source = pathlib.Path("IA/Testes/joyspeek-rapido-2026122`
 - **Errado:** `cargo build --release sem custom-protocol`
 - **Certo:** `npm.cmd run tauri -- build --no-bundle`
 - **Conceito:** [G-45d1](#g-45d1)
+
+#### S-c655
+
+- **Erro:** couldn't read dist/assets durante tauri::generate_context! (1x)
+- **Motivo:** Outro build Vite limpou dist enquanto o Tauri empacotava
+- **Correção:** Deixar a suíte que gera dist terminar e só então iniciar tauri build
+- **Certo:** `npm run pqa; if (\ -eq 0) { npm run tauri build }`
+- **Conceito:** [G-ce42](#g-ce42)
 
 ### vite
 
