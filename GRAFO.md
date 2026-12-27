@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-60 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+61 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -305,6 +305,16 @@ import { pathToFileURL } from 'node:url';
 import { writeFileSync } from 'node:fs';
 c`
 - **Certo:** `ls "$(cygpath -u "$TEMP")"/antes-*`
+
+### kraken-e2e
+
+#### S-1204
+
+- **Erro:** Error: Tempo esgotado: () => fetch(`${url}/v1/health`).then((r) => r.ok) (1x)
+- **Motivo:** Worktree nova nao tem o kraken-sync.exe esperado pelo teste celular
+- **Correção:** Prepare o binario debug do sync-server no target da worktree antes de rodar o E2E
+- **Errado:** `npm.cmd run check; if ($LASTEXITCODE) { exit $LASTEXITCODE }; npm.cmd test; if ($LASTEXITCODE) { exit $LASTEXITCODE }; npm.cmd run build; if ($LASTEXITCODE) { exit $LASTEXITCODE }; npm.cmd run test:e2`
+- **Certo:** `cargo build --manifest-path sync-server/Cargo.toml`
 
 ### powershell
 
