@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-61 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+62 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -451,6 +451,20 @@ source = pathlib.Path("IA/Testes/joyspeek-rapido-2026122`
 - **Conceito:** [G-182c](#g-182c)
 
 ### zimaos
+
+#### S-9f5a
+
+- **Erro:** bash: line 24: xargs: command not found (1x)
+- **Motivo:** ZimaOS nao tem xargs
+- **Correção:** usar find -exec comando {} +
+- **Errado:** `cat > /tmp/bk.sh <<'E'
+set -euo pipefail
+umask 077
+export DOCKER_CONFIG=/tmp/pugotidice-docker-config
+A=/DATA/AppData
+B=$A/deploy-backups/vps-grupo3-20261227
+[ -e "$B" ] && { echo "já existe: $B"; exi`
+- **Certo:** `find . -type f -exec sha256sum {} + > SHA256SUMS`
 
 #### S-c13c
 
