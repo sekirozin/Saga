@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-59 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+60 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -392,6 +392,14 @@ source = pathlib.Path("IA/Testes/joyspeek-rapido-2026122`
 - **Errado:** `foreach ($x in $items) { $x } | Format-List`
 - **Certo:** `$rows = foreach ($x in $items) { $x }; $rows | Format-List`
 - **Conceito:** [G-8734](#g-8734)
+
+#### S-d67e
+
+- **Erro:** Error: Tempo esgotado: () => fetch(`${url}/v1/health`).then((r) => r.ok) (1x)
+- **Motivo:** PowerShell nao expande til em argumentos de executaveis, nao suporta expansao de chaves do Bash e a politica bloqueia npm.ps1
+- **Correção:** Use USERPROFILE em caminhos externos, caminhos separados por virgula para Get-Content e npm.cmd
+- **Errado:** `npm.cmd run check; if ($LASTEXITCODE) { exit $LASTEXITCODE }; npm.cmd test; if ($LASTEXITCODE) { exit $LASTEXITCODE }; npm.cmd run build; if ($LASTEXITCODE) { exit $LASTEXITCODE }; npm.cmd run test:e2`
+- **Certo:** `npm.cmd ci`
 
 #### S-f790
 
