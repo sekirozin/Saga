@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-62 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+63 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -280,6 +280,13 @@ A inferência pode manter um empréstimo por mais tempo que uma chamada.
 - **Conceito:** [G-e5ec](#g-e5ec)
 
 ### git
+
+#### S-35fa
+
+- **Erro:** The following paths are ignored by one of your .gitignore files (1x)
+- **Motivo:** git add de arquivo ignorado falha (PROJETO.md do Kraken é ignorado)
+- **Correção:** conferir com git check-ignore antes; não forçar arquivo local
+- **Certo:** `git check-ignore -v PROJETO.md`
 
 #### S-7120
 
