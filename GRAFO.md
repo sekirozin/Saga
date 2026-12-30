@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-66 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+67 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -582,6 +582,13 @@ console.log("texto")
 - **Errado:** `"width: 100%; modo: %s" % modo`
 - **Certo:** `"width: 100%; modo: MODO".replace("MODO", modo)`
 - **Conceito:** [G-1f22](#g-1f22)
+
+#### L-91fb
+
+- **Erro:** substituicao multilinha nao encontra o trecho em arquivo CRLF aberto com newline='' (1x)
+- **Motivo:** newline='' preserva \r\n e o trecho procurado usa apenas \n
+- **Correção:** converter o trecho para \r\n quando o arquivo usar CRLF
+- **Certo:** `if '\r\n' in s: a = a.replace('\n', '\r\n')`
 
 #### L-a811
 
