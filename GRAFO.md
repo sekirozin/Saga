@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-69 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+70 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -272,6 +272,13 @@ A inferência pode manter um empréstimo por mais tempo que uma chamada.
 - **Errado:** `Patch com linhas antigas que já mudaram`
 - **Certo:** `Patch elaborado com o texto e contexto atuais`
 - **Conceito:** [G-8b0c](#g-8b0c)
+
+#### S-548a
+
+- **Erro:** The model is not supported when using Codex with a ChatGPT account (1x)
+- **Motivo:** o modelo padrao de ~/.codex/config.toml nao esta liberado para a conta no codex exec
+- **Correção:** passar -m com um modelo aceito (ex.: o usado em sessoes recentes)
+- **Certo:** `codex exec -m <modelo> ...`
 
 ### docker
 
