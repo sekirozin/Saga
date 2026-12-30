@@ -145,6 +145,13 @@ class TestBuscaEHooks(Base):
             self.saga("registrar", "--local", "--ultimo", "--escopo", "linguagem", "--alvo", "teste")
             self.assertIn(esperado, [n["erro"] for n in self.nos().values()])
 
+    def test_diagnostico_powershell_usa_a_mensagem_e_nao_o_rodape(self):
+        erro = ("Get-Content : Não é possível localizar o caminho 'x' porque ele não existe.\n"
+                "    + CategoryInfo          : ObjectNotFound: (x:String) [Get-Content], ItemNotFoundException")
+        self.saga("hook", "falha", entrada=json.dumps({"tool_name": "PowerShell", "error": erro}))
+        ultimo = json.loads((self.home / "estado" / "ultimo.json").read_text(encoding="utf-8"))
+        self.assertTrue(ultimo["diagnostico"].startswith("Get-Content : "), ultimo["diagnostico"])
+
     def test_hook_ignora_ruido(self):
         for erro in ("Exit code 1", "Exit code 1\n3 tests failed: expected 2 got 3 in regra de negocio"[:11]):
             ev = {"tool_name": "Bash", "tool_input": {"command": "grep x y"}, "error": erro}
@@ -321,6 +328,21 @@ class TestBuscaEHooks(Base):
         ultimo = json.loads((self.home / "estado" / "ultimo.json").read_text(encoding="utf-8"))
         self.assertEqual(ultimo["erro"], "file does not exist (PROJETO.md)")
         self.assertEqual(ultimo["alvos"], ["antigravity", "read_file"])
+
+    def test_claude_captura_falha_de_leitura_e_ignora_permissao(self):
+        ev = {"tool_name": "Read", "tool_input": {"file_path": "/segredo/PROJETO.md"},
+              "error": "File does not exist."}
+        self.assertIn("erro novo", self.saga("hook", "falha", entrada=json.dumps(ev)))
+        ultimo = json.loads((self.home / "estado" / "ultimo.json").read_text(encoding="utf-8"))
+        self.assertEqual(ultimo["erro"], "File does not exist. (PROJETO.md)")
+        self.assertEqual(ultimo["alvos"], ["claude", "read"])
+        ev["error"] = "Claude requested permissions to read from x, but you haven't granted it yet."
+        self.assertEqual(self.saga("hook", "falha", entrada=json.dumps(ev)), "")
+
+    def test_codex_captura_leitura_em_powershell_em_portugues(self):
+        ev = {"tool_name": "Bash", "tool_input": {"command": "Get-Content x.md"},
+              "tool_response": {"exit_code": 1, "output": "Get-Content : Não é possível localizar o caminho 'x.md'"}}
+        self.assertIn("erro novo", self.saga("hook", "falha", "--agente", "codex", entrada=json.dumps(ev)))
 
     def test_codex_recupera_falha_do_patch_no_modo_codigo(self):
         self.saga("registrar", "--local", "--escopo", "geral", "--erro", "Correspondência exata",

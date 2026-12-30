@@ -22,7 +22,8 @@ SINAIS_APRENDER = re.compile(
     r"traceback|error\[e\d+|error cs\d+|error ts\d+|\berror:|typeerror|nameerror|attributeerror|"
     r"importerror|modulenotfound|referenceerror|cannot find|not found|undefined|no such|"
     r"is not a valid|not supported|expected|usage:|uso:|panic|exception|"
-    r"verification failed|invalid patch|multiple matches|not unique|already exists|does not exist|was read as a value of", re.I)
+    r"verification failed|invalid patch|multiple matches|not unique|already exists|does not exist|was read as a value of|"
+    r"não é possível localizar|não pode encontrar o (arquivo|caminho)", re.I)
 
 # O Codex pode enviar apenas stdout/stderr, sem o status do processo.
 # Exige uma linha de diagnóstico para evitar consultas em saídas comuns.
@@ -51,8 +52,12 @@ FERRAMENTAS_EDICAO = {
     "apply_patch": "codex", "edit": "claude", "multiedit": "claude", "write": "claude",
 }
 
-# Leitura e busca do Antigravity: a falha só aparece no transcript.
-FERRAMENTAS_LEITURA = {"read_file", "view_file", "list_dir", "grep_search", "find_by_name"}
+# Ferramentas de leitura e busca (no Codex a leitura é comando de terminal).
+FERRAMENTAS_LEITURA = {
+    "read_file": "antigravity", "view_file": "antigravity", "list_dir": "antigravity",
+    "grep_search": "antigravity", "find_by_name": "antigravity",
+    "read": "claude", "grep": "claude", "glob": "claude",
+}
 
 # Programa -> alvo (para detectar o contexto do comando).
 PROGRAMAS = {
@@ -117,7 +122,7 @@ def novo_id(escopo, alvo, erro, nos):
 def detectar_alvos(comando, ferramenta="Bash"):
     ferramenta = ferramenta.lower()
     if ferramenta in FERRAMENTAS_LEITURA:
-        return {ferramenta, "antigravity"}
+        return {ferramenta, FERRAMENTAS_LEITURA[ferramenta]}
     nome = ferramenta if ferramenta in FERRAMENTAS_EDICAO else (comando or "").strip().lower()
     if nome in FERRAMENTAS_EDICAO:
         return {nome, FERRAMENTAS_EDICAO[nome]}
@@ -201,7 +206,7 @@ def diagnostico_principal(erro):
     """Prefere a causa a rodapés de versão, resumos do compilador e falhas em cascata."""
     linhas = [l.strip() for l in erro.splitlines() if l.strip()]
     for linha in linhas:
-        if re.match(r"(?:[\w.]+(?:Error|Exception):|error\[E\d+\]:|error [A-Z]+\d+:|panic:)", linha, re.I):
+        if re.match(r"(?:[\w.]+(?:Error|Exception):|error\[E\d+\]:|error [A-Z]+\d+:|panic:|[A-Za-z]+-[A-Za-z]+ : )", linha, re.I):
             return linha[:160]
     for linha in linhas:
         if DIAGNOSTICO.match(linha) and not linha.startswith(("Traceback ", "error: could not compile ")):
@@ -474,7 +479,15 @@ def hook_falha(dados):
         if not erro or not DIAGNOSTICO.search(erro):
             return None
     if ferramenta.lower() in FERRAMENTAS_LEITURA:
+        if "requested permissions" in erro:  # permissão negada não é erro a aprender
+            return None
         comando = ferramenta
+        args = dados.get("tool_input") or {}
+        caminho = str(args.get("file_path") or args.get("Path") or args.get("AbsolutePath") or "").strip('"')
+        # Sem o nome do arquivo, "file does not exist" não ensina nada.
+        nome = PureWindowsPath(caminho).name
+        if nome and nome not in erro:
+            erro = f"{erro} ({nome})"
     if edicao:
         # Target/Replacement e conteúdo de arquivos podem ser extensos ou privados.
         # Aprendemos o diagnóstico e o nome da ferramenta, sem copiar os argumentos.
@@ -626,16 +639,12 @@ def erros_nativos_antigravity(dados):
         if not 0 <= indice < len(chamadas):
             continue
         nome = chamadas[indice].get("name") or ""
-        erro = passo["error"]
+        falha = {"tool_name": nome, "error": passo["error"]}
         if nome.lower() in FERRAMENTAS_LEITURA:
-            # Sem o nome do arquivo, "file does not exist" não ensina nada.
-            args = chamadas[indice].get("args") or {}
-            caminho = str(args.get("Path") or args.get("AbsolutePath") or "").strip('"')
-            if caminho:
-                erro = f"{erro} ({PureWindowsPath(caminho).name})"
+            falha["tool_input"] = chamadas[indice].get("args") or {}
         elif nome.lower() not in FERRAMENTAS_EDICAO:
             continue
-        erros.append((passo["step_index"], {"tool_name": nome, "error": erro}))
+        erros.append((passo["step_index"], falha))
     return erros
 
 
@@ -889,7 +898,7 @@ def configurar_hooks(cfg, agente, instalar, quer_previne):
     script = str(RAIZ / "saga.py").replace("\\", "/")
     matcher_shell = {"claude": "Bash|PowerShell", "codex": "^Bash$", "antigravity": "run_command"}[agente]
     matcher_falha = {
-        "claude": "Bash|PowerShell|Edit|MultiEdit|Write",
+        "claude": "Bash|PowerShell|Edit|MultiEdit|Write|Read|Grep|Glob",
         "codex": "^(Bash|apply_patch|Edit|Write)$",
         "antigravity": "run_command|edit_file|write_file",
     }[agente]
