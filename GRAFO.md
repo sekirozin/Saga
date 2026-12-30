@@ -396,7 +396,7 @@ c`
 
 #### S-a0d5
 
-- **Erro:** + FullyQualifiedErrorId : trecho nao encontrado (1x)
+- **Erro:** PowerShell Replace com here-string LF nao acha trecho CRLF (1x)
 - **Motivo:** here-string enviada pela ferramenta PowerShell grava LF, nao CRLF; Replace com `r`n nao acha o trecho
 - **Correção:** normalizar para LF antes de comparar e voltar a CRLF ao gravar
 - **Errado:** `` $dir = "$env:LOCALAPPDATA\KrakenInstalacao"; $f = "$dir\instalar-0.10.2.ps1"
