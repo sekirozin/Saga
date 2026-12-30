@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-63 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+64 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -174,6 +174,14 @@ Uma referência mutável e uma referência compartilhada exigem padrões de aces
 
 - **powershell:** `(Get-Item -LiteralPath $arquivo).FullName`
 - ↳ [S-afc1](#s-afc1) sistema/powershell: CS1504: csc.exe abre o arquivo de origem em outro caminho quando o argumento tem separadores mistos
+
+### G-6e03
+
+**Passar codigo ou texto com aspas para comando nativo**
+
+Shells reescrevem ou removem aspas ao repassar argumentos para executaveis externos
+- **bash:** `python3 - <<'EOF'`
+- **powershell:** `@'...'@ | python -`
 
 ### G-45d1
 
