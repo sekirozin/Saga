@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-65 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+66 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -234,6 +234,13 @@ A inferência pode manter um empréstimo por mais tempo que uma chamada.
 ## Sistema
 
 ### antigravity
+
+#### S-0e81
+
+- **Erro:** read_file/edit_file: PROJETO.md does not exist em git worktree (1x)
+- **Motivo:** arquivo ignorado pelo git (.git/info/exclude) nao e copiado para o worktree
+- **Correção:** ler o PROJETO.md da pasta principal do repositorio; confira se existe antes de ler
+- **Certo:** `read_file <repo principal>/PROJETO.md`
 
 #### S-2979
 
