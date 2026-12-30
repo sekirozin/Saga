@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-64 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+65 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -182,6 +182,7 @@ Uma referência mutável e uma referência compartilhada exigem padrões de aces
 Shells reescrevem ou removem aspas ao repassar argumentos para executaveis externos
 - **bash:** `python3 - <<'EOF'`
 - **powershell:** `@'...'@ | python -`
+- ↳ [S-0111](#s-0111) sistema/powershell: python -c com variavel perde aspas duplas no PowerShell 5.1
 
 ### G-45d1
 
@@ -332,6 +333,15 @@ c`
 - **Certo:** `cargo build --manifest-path sync-server/Cargo.toml`
 
 ### powershell
+
+#### S-0111
+
+- **Erro:** python -c com variavel perde aspas duplas no PowerShell 5.1 (1x)
+- **Motivo:** O PowerShell 5.1 remove aspas duplas nao escapadas ao passar variaveis string para executaveis nativos como python.exe
+- **Correção:** Envie o script por stdin usando here-string de aspas simples (@' ... '@ | python -)
+- **Errado:** `python -c $py`
+- **Certo:** `@' ... '@ | python -`
+- **Conceito:** [G-6e03](#g-6e03)
 
 #### S-3f1b
 
