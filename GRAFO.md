@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-68 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+69 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -664,6 +664,10 @@ f`
 - **Correção:** criar o sleep fora do laço, com tokio::pin!, e usar reset() no evento que inicia o prazo
 - **Errado:** `loop { select! { _ = lines.next() => {} _ = sleep(D) => break } }`
 - **Certo:** `let t = sleep(D); pin!(t); loop { select! { _ = lines.next() => {} _ = &mut t => break } }`
+
+#### L-6083
+
+- **Erro:** error: unknown start of token: " (1x)
 
 #### L-9292
 
