@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-67 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+68 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -529,6 +529,15 @@ B=$A/deploy-backups/vps-grupo3-20261227
 - **Errado:** `python3 - <<'A' || py -3 - <<'B'`
 - **Certo:** `python3 script.py </dev/null`
 - **Conceito:** [G-5d08](#g-5d08)
+
+### cargo
+
+#### L-ecb6
+
+- **Erro:** error: unexpected argument 'local::' found (1x)
+- **Motivo:** Multiplos filtros de teste sem separador -- causam unexpected argument no cargo test
+- **Correção:** Colocar -- antes de listar multiplos filtros de teste no cargo test
+- **Certo:** `cargo test -- runner:: local:: handoff::`
 
 ### javascript
 
