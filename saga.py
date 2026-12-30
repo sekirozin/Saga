@@ -7,7 +7,7 @@ Dados em dados/<escopo>.jsonl (uma linha por nó, merge=union no git).
 """
 import hashlib, json, os, re, subprocess, sys, unicodedata
 from datetime import date
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 RAIZ = Path(os.environ.get("SAGA_HOME") or Path(__file__).resolve().parent)
 DADOS = RAIZ / "dados"
@@ -22,7 +22,7 @@ SINAIS_APRENDER = re.compile(
     r"traceback|error\[e\d+|error cs\d+|error ts\d+|\berror:|typeerror|nameerror|attributeerror|"
     r"importerror|modulenotfound|referenceerror|cannot find|not found|undefined|no such|"
     r"is not a valid|not supported|expected|usage:|uso:|panic|exception|"
-    r"verification failed|invalid patch|multiple matches|not unique|already exists|was read as a value of", re.I)
+    r"verification failed|invalid patch|multiple matches|not unique|already exists|does not exist|was read as a value of", re.I)
 
 # O Codex pode enviar apenas stdout/stderr, sem o status do processo.
 # Exige uma linha de diagnóstico para evitar consultas em saídas comuns.
@@ -50,6 +50,9 @@ FERRAMENTAS_EDICAO = {
     "edit_file": "antigravity", "write_file": "antigravity",
     "apply_patch": "codex", "edit": "claude", "multiedit": "claude", "write": "claude",
 }
+
+# Leitura e busca do Antigravity: a falha só aparece no transcript.
+FERRAMENTAS_LEITURA = {"read_file", "view_file", "list_dir", "grep_search", "find_by_name"}
 
 # Programa -> alvo (para detectar o contexto do comando).
 PROGRAMAS = {
@@ -113,6 +116,8 @@ def novo_id(escopo, alvo, erro, nos):
 # ---------------------------------------------------------------- busca
 def detectar_alvos(comando, ferramenta="Bash"):
     ferramenta = ferramenta.lower()
+    if ferramenta in FERRAMENTAS_LEITURA:
+        return {ferramenta, "antigravity"}
     nome = ferramenta if ferramenta in FERRAMENTAS_EDICAO else (comando or "").strip().lower()
     if nome in FERRAMENTAS_EDICAO:
         return {nome, FERRAMENTAS_EDICAO[nome]}
@@ -468,6 +473,8 @@ def hook_falha(dados):
         erro = "\n".join(l for l in erro.splitlines() if not LINHA_SAGA.match(l)).strip()
         if not erro or not DIAGNOSTICO.search(erro):
             return None
+    if ferramenta.lower() in FERRAMENTAS_LEITURA:
+        comando = ferramenta
     if edicao:
         # Target/Replacement e conteúdo de arquivos podem ser extensos ou privados.
         # Aprendemos o diagnóstico e o nome da ferramenta, sem copiar os argumentos.
@@ -597,8 +604,8 @@ def erro_codex(dados):
     return erro
 
 
-def erros_edicao_antigravity(dados):
-    """Erros nativos de edição podem aparecer apenas no transcript."""
+def erros_nativos_antigravity(dados):
+    """Erros nativos de edição e leitura podem aparecer apenas no transcript."""
     registros = ler_final_transcript(dados.get("transcriptPath"))
     # Só a última resposta do modelo e os passos de ferramenta posteriores
     # pertencem à chamada que está prestes a receber a correção.
@@ -619,13 +626,21 @@ def erros_edicao_antigravity(dados):
         if not 0 <= indice < len(chamadas):
             continue
         nome = chamadas[indice].get("name") or ""
-        if nome.lower() in FERRAMENTAS_EDICAO:
-            erros.append((passo["step_index"], {"tool_name": nome, "error": passo["error"]}))
+        erro = passo["error"]
+        if nome.lower() in FERRAMENTAS_LEITURA:
+            # Sem o nome do arquivo, "file does not exist" não ensina nada.
+            args = chamadas[indice].get("args") or {}
+            caminho = str(args.get("Path") or args.get("AbsolutePath") or "").strip('"')
+            if caminho:
+                erro = f"{erro} ({PureWindowsPath(caminho).name})"
+        elif nome.lower() not in FERRAMENTAS_EDICAO:
+            continue
+        erros.append((passo["step_index"], {"tool_name": nome, "error": erro}))
     return erros
 
 
-def recuperar_edicao_antigravity(dados):
-    erros = erros_edicao_antigravity(dados)
+def recuperar_falhas_antigravity(dados):
+    erros = erros_nativos_antigravity(dados)
     if not erros:
         return {}
     chave = hashlib.sha256(str(dados["transcriptPath"]).encode()).hexdigest()
@@ -796,7 +811,7 @@ def cmd_hook(evento, agente):
         return
     try:
         if evento == "invocacao" and agente == "antigravity":
-            print(json.dumps(recuperar_edicao_antigravity(dados), ensure_ascii=False))
+            print(json.dumps(recuperar_falhas_antigravity(dados), ensure_ascii=False))
             return
         if evento == "finalizacao" and agente in ("claude", "codex"):
             res = recuperar_falhas_codex(dados) if agente == "codex" else recuperar_falhas_claude(dados)

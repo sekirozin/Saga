@@ -307,6 +307,21 @@ class TestBuscaEHooks(Base):
             f.write("\n" + json.dumps({"step_index": 3, "type": "PLANNER_RESPONSE"}))
         self.assertEqual(json.loads(self.saga("hook", "invocacao", "--agente", "antigravity", entrada=ev)), {})
 
+    def test_antigravity_recupera_falha_de_leitura(self):
+        transcript = self.home / "transcript.jsonl"
+        registros = [
+            {"step_index": 1, "type": "PLANNER_RESPONSE", "tool_calls": [
+                {"name": "read_file", "args": {"Path": json.dumps("C:\\segredo\\PROJETO.md")}}]},
+            {"step_index": 2, "type": "GENERIC", "status": "ERROR", "error": "file does not exist"},
+        ]
+        transcript.write_text("\n".join(json.dumps(x) for x in registros))
+        ev = json.dumps({"transcriptPath": str(transcript)})
+        out = json.loads(self.saga("hook", "invocacao", "--agente", "antigravity", entrada=ev))
+        self.assertIn("erro novo", out["injectSteps"][0]["systemMessage"]["systemMessage"])
+        ultimo = json.loads((self.home / "estado" / "ultimo.json").read_text(encoding="utf-8"))
+        self.assertEqual(ultimo["erro"], "file does not exist (PROJETO.md)")
+        self.assertEqual(ultimo["alvos"], ["antigravity", "read_file"])
+
     def test_codex_recupera_falha_do_patch_no_modo_codigo(self):
         self.saga("registrar", "--local", "--escopo", "geral", "--erro", "Correspondência exata",
                   "--correcao", "releia o arquivo", "--sinal", "failed to find expected lines")
