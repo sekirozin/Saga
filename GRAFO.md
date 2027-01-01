@@ -2,7 +2,7 @@
 
 Gerado por `saga.py grafo` — não editar à mão.
 
-70 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
+71 nós. Conceitos gerais (G) e os erros de sistema (S) e linguagem (L) ligados a eles.
 
 ## Geral
 
@@ -290,6 +290,16 @@ A inferência pode manter um empréstimo por mais tempo que uma chamada.
 - **Errado:** `sha256sum /container/mount/file`
 - **Certo:** `docker exec app sha256sum /container/mount/file`
 - **Conceito:** [G-9e3b](#g-9e3b)
+
+### ffmpeg
+
+#### S-1083
+
+- **Erro:** saga.py: error: unrecognized arguments: -fps_mode vfr -frames:v 1 out.jpg --sinal Unrecognized option 'vsync' (1x)
+- **Motivo:** FFmpeg 8+ removeu a flag -vsync vfr
+- **Correção:** Trocar -vsync vfr por -fps_mode vfr ao extrair frames com select/tile
+- **Errado:** `py -3 "$env:USERPROFILE\IA\Saga\saga.py" registrar --ultimo --escopo sistema --alvo ffmpeg --motivo "FFmpeg 8+ removeu a flag -vsync vfr" --correcao "Trocar -vsync vfr por -fps_mode vfr ao extrair fra`
+- **Certo:** `ffmpeg -i in.mp4 -vf select=...,tile=6x2 -fps_mode vfr -frames:v 1 out.jpg`
 
 ### fish
 
